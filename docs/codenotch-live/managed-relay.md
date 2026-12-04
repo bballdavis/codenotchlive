@@ -249,8 +249,9 @@ the entire admin hostname and restrict it to your operators.
   pairing secret. These symmetric primitives do not depend on the key
   exchange that hybrid TLS protects. Keep this hop on your LAN.
 - The relay itself is a trusted Phone Link client. It verifies and decrypts
-  the Mac response, removes the session and project lists, then returns the
-  usage snapshot to the phone. Provider login credentials stay on the Mac.
+  the Mac response, then returns the usage snapshot to the phone, with the
+  same token history, project costs and session names a phone on the Mac's
+  network would see. Provider login credentials stay on the Mac.
   The relay data volume holds revocable Mac pairing secrets and device
   metadata. Protect the volume and its backups. Serve the relay behind the
   proxy on the same host or keep the proxy-to-relay connection private.

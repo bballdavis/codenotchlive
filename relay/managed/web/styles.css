@@ -23,6 +23,7 @@
   background: #0b3442;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 ::selection { color: #000; background: var(--ample); }
 body { margin: 0; min-height: 100vh; }
 
@@ -149,7 +150,8 @@ button { font: inherit; }
 .capsule:active, .round:active { opacity: .7; }
 .capsule.prominent, .round.prominent { background: #fff; color: #000; }
 .capsule.prominent:hover, .round.prominent:hover { background: #e6e6e6; }
-.capsule.destructive { color: var(--critical-text); }
+.round.destructive { color: var(--critical-text); }
+.round.destructive:hover { background: rgba(255, 63, 0, .18); }
 .capsule .icon { width: 16px; height: 16px; stroke-width: 2.2; }
 .round .icon { width: 24px; height: 24px; stroke-width: 2.3; }
 
@@ -190,27 +192,37 @@ button { font: inherit; }
 /* The app's selection outline: white, 2pt. */
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
-.invite {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
-  grid-template-areas: "qr copy" "link link";
-  align-items: center;
-  gap: 16px 18px;
-  padding: 14px;
-  background: var(--chip);
-  border-radius: var(--inner-corner);
+/* The pairing sheet: a code large enough to scan from across the desk, the
+   link to paste, and what the page is waiting for. */
+.invite-sheet .qr {
+  justify-self: center;
+  width: min(236px, 100%);
+  padding: 10px;
+  background: #fff;
+  border-radius: 16px;
+  transition: opacity .2s;
 }
-.qr { grid-area: qr; padding: 4px; background: #fff; border-radius: 12px; }
+.invite-sheet[data-expired] .qr { opacity: .18; }
 .qr img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-.invite-copy { grid-area: copy; }
-.invite-copy h3 { font-size: 17px; font-weight: 600; }
-.invite-copy p { margin-top: 5px; color: var(--muted); font-size: 14px; }
-.invite-link { grid-area: link; }
+.invite-note { color: var(--muted); font-size: 14px; text-align: center; text-wrap: balance; }
+#invite-expiry { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .invite-link .link-row { margin-top: 8px; }
-.invite .field { background: var(--card); }
 #copy-status { margin-top: 8px; color: var(--muted); font-size: 13px; }
 #copy-status:empty { display: none; }
 #copy-status[data-state="copied"] { color: var(--ample); }
+.invite-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--target);
+  padding: 8px 8px 8px 14px;
+  background: var(--chip);
+  border-radius: var(--inner-corner);
+}
+.invite-status p { flex: 1; color: var(--muted); font-size: 13px; }
+.invite-status .dot { background: var(--watch); box-shadow: 0 0 6px var(--watch); animation: waiting 1.6s ease-in-out infinite; }
+.invite-sheet[data-expired] .invite-status .dot { background: var(--critical); box-shadow: 0 0 6px var(--critical); animation: none; }
+@keyframes waiting { 50% { opacity: .3; } }
 
 /* Device rows share one set of columns, so names, times and buttons line up
    from row to row. The two text columns use the same two lines: a 15pt value
@@ -247,7 +259,7 @@ button { font: inherit; }
 .record-name strong { font-weight: 600; overflow-wrap: anywhere; }
 .last-used time { order: -1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .records form { margin: 0; justify-self: end; }
-.records .capsule { min-width: 92px; } /* Revoke and Unlink share one width */
+.records .round .icon { width: 20px; height: 20px; stroke-width: 2; }
 
 .empty {
   display: flex;
@@ -330,9 +342,6 @@ button { font: inherit; }
   .status { font-size: 12px; }
   main { width: calc(100% - 24px); margin-top: 24px; gap: 12px; }
   .panel { padding: 16px; }
-  .invite { grid-template-columns: minmax(0, 1fr); grid-template-areas: "qr" "copy" "link"; justify-items: start; }
-  .qr { width: 152px; }
-  .invite-link { justify-self: stretch; }
   /* Chip, name and button stay on one line at the same height; when it was
      last used runs beneath them, from the name to the edge. The chip already
      says what kind of device it is. */
@@ -354,5 +363,6 @@ button { font: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   .capsule, .round, .info { transition: none; }
-  .sheet[open], .sheet[open]::backdrop { animation: none; }
+  .sheet[open], .sheet[open]::backdrop, .invite-status .dot { animation: none; }
+  .invite-sheet .qr { transition: none; }
 }

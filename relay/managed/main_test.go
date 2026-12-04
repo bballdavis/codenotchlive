@@ -61,7 +61,8 @@ func TestRelayPairingAccessAndRevocation(t *testing.T) {
 	send(admin, adminPost("/admin/invite", "https://other.invalid", nil), 403)
 	result := send(admin, adminPost("/admin/invite", app.AdminOrigin, nil), 200)
 	link := regexp.MustCompile(`id="invite" readonly value="([^"]+)"`).FindStringSubmatch(result.Body.String())
-	if len(link) != 2 || !strings.Contains(result.Body.String(), "data:image/png;base64,") {
+	if len(link) != 2 || !strings.Contains(result.Body.String(), "data:image/png;base64,") ||
+		!strings.Contains(result.Body.String(), `id="invite-sheet" aria-labelledby="invite-title" closedby="any" open>`) {
 		t.Fatal("private dashboard did not generate a QR invitation")
 	}
 	invite, err := url.Parse(strings.ReplaceAll(link[1], "&amp;", "&"))
@@ -97,11 +98,42 @@ func TestRelayPairingAccessAndRevocation(t *testing.T) {
 	send(device, enroll(code), 403)
 	app.Attest = nil
 	send(device, enroll(code), 401) // a failed attestation spends the invite
-	code, err = store.invite(time.Now())
-	if err != nil {
-		t.Fatal(err)
+	// The dashboard script gets the code as JSON, then polls the revision
+	// until a phone pairs.
+	scripted := adminPost("/admin/invite", app.AdminOrigin, nil)
+	scripted.Header.Set("Accept", "application/json")
+	result = send(admin, scripted, 200)
+	var issued struct {
+		Link, QR, Revision string
+		ExpiresIn          int
 	}
+	if json.Unmarshal(result.Body.Bytes(), &issued) != nil || !strings.HasPrefix(issued.QR, "data:image/png;base64,") ||
+		issued.ExpiresIn != 300 || issued.Revision == "" {
+		t.Fatalf("dashboard script did not get a pairing code: %s", result.Body)
+	}
+	if policy := result.Header().Get("Content-Security-Policy"); !strings.Contains(policy, "connect-src 'self'") {
+		t.Fatalf("dashboard CSP %q blocks its own requests", policy)
+	}
+	revisionNow := func() string {
+		var reply struct{ Revision string }
+		body := send(admin, httptest.NewRequest("GET", app.AdminOrigin+"/admin/revision", nil), 200).Body.Bytes()
+		if json.Unmarshal(body, &reply) != nil {
+			t.Fatal("invalid revision response")
+		}
+		return reply.Revision
+	}
+	if revisionNow() != issued.Revision {
+		t.Fatal("the revision changed before a phone paired")
+	}
+	invite, err = url.Parse(issued.Link)
+	if err != nil || invite.Query().Get("url") != app.DeviceOrigin {
+		t.Fatal("invalid relay link")
+	}
+	code = invite.Query().Get("code")
 	result = send(device, enroll(code), 201)
+	if revisionNow() == issued.Revision {
+		t.Fatal("pairing a phone did not change the revision")
+	}
 	send(device, enroll(code), 401)
 	var registration struct{ ID string }
 	if json.Unmarshal(result.Body.Bytes(), &registration) != nil || len(registration.ID) != 22 {

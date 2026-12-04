@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"log"
@@ -384,19 +385,21 @@ func (a *App) snapshot(w http.ResponseWriter, r *http.Request, phone Phone, body
 		http.Error(w, "device access changed", 401)
 		return
 	}
-	// Phone Link includes session names and details. The remote ring API needs quota only.
+	// The phone gets what it would get on the Mac's network: quotas, token
+	// history, project costs and live sessions. Only known top-level fields pass.
 	var snapshot map[string]json.RawMessage
-	var providers []map[string]json.RawMessage
+	var providers, sessions []map[string]json.RawMessage
 	if json.Unmarshal(data, &snapshot) != nil || len(snapshot["server"]) == 0 ||
-		json.Unmarshal(snapshot["providers"], &providers) != nil || providers == nil {
+		json.Unmarshal(snapshot["providers"], &providers) != nil || providers == nil ||
+		(snapshot["sessions"] != nil && json.Unmarshal(snapshot["sessions"], &sessions) != nil) {
 		http.Error(w, "invalid usage snapshot", 502)
 		return
 	}
-	for _, provider := range providers {
-		delete(provider, "projects")
+	if sessions == nil {
+		sessions = []map[string]json.RawMessage{}
 	}
 	clean := map[string]any{
-		"server": snapshot["server"], "providers": providers, "sessions": []any{},
+		"server": snapshot["server"], "providers": providers, "sessions": sessions,
 	}
 	if settings := snapshot["ringSettings"]; settings != nil {
 		clean["ringSettings"] = settings
@@ -431,6 +434,9 @@ func (a *App) adminHandler() http.Handler {
 	for _, file := range []string{"/web/styles.css", "/web/dashboard.js"} {
 		mux.Handle("GET "+file, assets)
 	}
+	mux.HandleFunc("GET /admin/revision", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]string{"revision": revision(a.Store.view())})
+	})
 	mux.HandleFunc("POST /admin/invite", a.adminInvite)
 	mux.HandleFunc("POST /admin/mac", a.adminMac)
 	mux.HandleFunc("POST /admin/revoke", a.adminRevoke)
@@ -453,25 +459,56 @@ func (a *App) adminHandler() http.Handler {
 		// Origin check above would reject. same-origin keeps it and leaks nothing cross-site.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		safe.ServeHTTP(w, r)
 	})
 }
 
+// adminInvite answers the dashboard script with JSON, so the code opens in a
+// sheet and reloading the page never posts again. Without the script, the
+// form post gets the page back with the sheet open.
 func (a *App) adminInvite(w http.ResponseWriter, r *http.Request) {
+	script := r.Header.Get("Accept") == "application/json"
+	fail := func(message string, status int) {
+		if script {
+			writeJSON(w, status, map[string]string{"error": message})
+		} else {
+			a.show(w, Page{Error: message}, status)
+		}
+	}
 	code, err := a.Store.invite(time.Now())
 	if err != nil {
-		a.show(w, Page{Error: err.Error()}, 429)
+		fail(err.Error(), 429)
 		return
 	}
 	values := url.Values{"url": {a.DeviceOrigin}, "code": {code}}
 	link := "codenotchlive://relay-pair?" + values.Encode()
 	png, err := qrcode.Encode(link, qrcode.Medium, 236)
 	if err != nil {
-		a.show(w, Page{Error: "Could not create a pairing QR code."}, 500)
+		fail("Could not create a pairing QR code.", 500)
 		return
 	}
-	a.show(w, Page{Invite: link, QR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png))}, 200)
+	qr := "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	if script {
+		// No phone can have used the code yet, so this revision is the one to watch from.
+		writeJSON(w, 200, map[string]any{"link": link, "qr": qr, "expiresIn": int(inviteLifetime.Seconds()),
+			"revision": revision(a.Store.view())})
+		return
+	}
+	a.show(w, Page{Invite: link, QR: template.URL(qr)}, 200)
+}
+
+// revision changes whenever a phone or Mac is added or removed. While a
+// pairing code is open, the dashboard polls it and reloads on a change.
+func revision(records Records) string {
+	digest := sha256.New()
+	for _, id := range slices.Sorted(maps.Keys(records.Phones)) {
+		fmt.Fprintf(digest, "phone %s\n", id)
+	}
+	for _, id := range slices.Sorted(maps.Keys(records.Macs)) {
+		fmt.Fprintf(digest, "mac %s\n", id)
+	}
+	return hex.EncodeToString(digest.Sum(nil)[:12])
 }
 
 func (a *App) adminMac(w http.ResponseWriter, r *http.Request) {

@@ -150,9 +150,11 @@ func (s *Store) invite(now time.Time) (string, error) {
 		return "", errors.New("too many active invites or devices")
 	}
 	code := randomToken(32)
-	s.invites[sha256.Sum256([]byte(code))] = now.Add(5 * time.Minute)
+	s.invites[sha256.Sum256([]byte(code))] = now.Add(inviteLifetime)
 	return code, nil
 }
+
+const inviteLifetime = 5 * time.Minute
 
 var errInvite = errors.New("invalid or expired invite")
 var errRemoved = errors.New("unknown device")

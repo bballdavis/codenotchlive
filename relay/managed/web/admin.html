@@ -44,33 +44,12 @@
               aria-label="How to pair an iPhone" title="How to pair an iPhone">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
       </button>
-      <form class="head-action" method="post" action="/admin/invite">
+      <form class="head-action" method="post" action="/admin/invite" data-invite>
         <button class="round prominent" aria-label="Add phone" title="Add phone">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
       </form>
     </div>
-
-    {{if .Invite}}
-    <div class="invite">
-      <div class="qr"><img src="{{.QR}}" width="236" height="236" alt="CodeNotchLive pairing QR code"></div>
-      <div class="invite-copy">
-        <h3>Pair your iPhone</h3>
-        <p>Scan in CodeNotchLive or paste the pairing link. This code expires in five minutes and can be used once.</p>
-      </div>
-      <div class="invite-link">
-        <label class="subheading" for="invite">Pairing link</label>
-        <div class="link-row">
-          <input class="field" id="invite" readonly value="{{.Invite}}">
-          <button type="button" class="capsule" data-copy="invite">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
-            Copy link
-          </button>
-        </div>
-        <p id="copy-status" role="status"></p>
-      </div>
-    </div>
-    {{end}}
 
     {{if .Phones}}
     <div class="group">
@@ -83,7 +62,9 @@
           <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
           <form method="post" action="/admin/revoke" data-confirm="Revoke {{.Name}}? It will need a new pairing code to connect again.">
             <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
-            <button class="capsule destructive" aria-label="Revoke access for {{.Name}}">Revoke</button>
+            <button class="round destructive" aria-label="Revoke access for {{.Name}}" title="Revoke access">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15"/><path d="M9 6.5V4.75A1.25 1.25 0 0 1 10.25 3.5h3.5A1.25 1.25 0 0 1 15 4.75V6.5"/><path d="M6.5 6.5l.85 12.1A2 2 0 0 0 9.34 20.5h5.32a2 2 0 0 0 1.99-1.9l.85-12.1"/><path d="M10.25 10.5v6M13.75 10.5v6"/></svg>
+            </button>
           </form>
         </li>
         {{end}}
@@ -129,7 +110,9 @@
           <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
           <form method="post" action="/admin/revoke" data-confirm="Unlink {{.Name}}? Every paired phone loses access to it.">
             <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
-            <button class="capsule destructive" aria-label="Unlink {{.Name}}">Unlink</button>
+            <button class="round destructive" aria-label="Unlink {{.Name}}" title="Unlink">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15"/><path d="M9 6.5V4.75A1.25 1.25 0 0 1 10.25 3.5h3.5A1.25 1.25 0 0 1 15 4.75V6.5"/><path d="M6.5 6.5l.85 12.1A2 2 0 0 0 9.34 20.5h5.32a2 2 0 0 0 1.99-1.9l.85-12.1"/><path d="M10.25 10.5v6M13.75 10.5v6"/></svg>
+            </button>
           </form>
         </li>
         {{end}}
@@ -143,6 +126,38 @@
     {{end}}
   </section>
 </main>
+
+<dialog class="sheet invite-sheet" id="invite-sheet" aria-labelledby="invite-title" closedby="any"{{if .Invite}} open{{end}}>
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
+      <h2 id="invite-title">Pair your iPhone</h2>
+      <form method="dialog">
+        <button class="round" aria-label="Close" title="Close">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </form>
+    </div>
+    <div class="qr"><img id="invite-qr"{{with .QR}} src="{{.}}"{{end}} width="236" height="236" alt="CodeNotchLive pairing QR code"></div>
+    <p class="invite-note">Scan it in CodeNotchLive, or paste the pairing link into the app. The code works once. <span id="invite-expiry">It expires in five minutes.</span></p>
+    <div class="invite-link">
+      <label class="subheading" for="invite">Pairing link</label>
+      <div class="link-row">
+        <input class="field" id="invite" readonly value="{{.Invite}}">
+        <button type="button" class="capsule" data-copy="invite">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+          Copy link
+        </button>
+      </div>
+      <p id="copy-status" role="status"></p>
+    </div>
+    <div class="invite-status">
+      <span class="dot" aria-hidden="true"></span>
+      <p id="invite-status" role="status">Waiting for the iPhone to pair.</p>
+      <button type="button" class="capsule prominent" id="invite-renew" hidden>New code</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog class="sheet" id="phone-help" aria-labelledby="phone-help-title" closedby="any">
   <div class="sheet-body">
@@ -158,7 +173,7 @@
     <ol class="steps">
       <li>
         <strong>Make a pairing code</strong>
-        <p>Select the plus button next to Phones. A QR code and a pairing link appear. The code works once and expires after five minutes.</p>
+        <p>Select the plus button next to Phones. A QR code and a pairing link open in a sheet. The code works once and expires after five minutes.</p>
       </li>
       <li>
         <strong>Open CodeNotchLive on the iPhone</strong>
@@ -170,10 +185,10 @@
       </li>
       <li>
         <strong>Choose a Mac</strong>
-        <p>Pick one of the Macs linked to this relay. If the list was already open, pull to refresh. To switch later, open Settings in CodeNotchLive.</p>
+        <p>Pick one of the Macs linked to this relay. This page refreshes once the iPhone has paired. If the list was already open, pull to refresh. To switch later, open Settings in CodeNotchLive.</p>
       </li>
     </ol>
-    <p class="sheet-note">Revoke stops that iPhone right away. It needs a new pairing code to connect again.</p>
+    <p class="sheet-note">The trash button next to a phone revokes it right away. It needs a new pairing code to connect again.</p>
   </div>
 </dialog>
 
@@ -206,7 +221,7 @@
         <p>Every phone paired to this relay can now pick this Mac.</p>
       </li>
     </ol>
-    <p class="sheet-note">The Mac’s address must be in the relay’s <code>RELAY_MAC_NETWORKS</code>. Codenotch lists this relay as CodeNotchLive Relay. Removing it there, or selecting Unlink here, disconnects the Mac for every phone.</p>
+    <p class="sheet-note">The Mac’s address must be in the relay’s <code>RELAY_MAC_NETWORKS</code>. Codenotch lists this relay as CodeNotchLive Relay. Removing it there, or selecting its trash button here, disconnects the Mac for every phone.</p>
   </div>
 </dialog>
 </body>
