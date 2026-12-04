@@ -4,10 +4,12 @@ document.querySelectorAll('[data-copy]').forEach(button => {
     const status = document.getElementById('copy-status');
     try {
       await navigator.clipboard.writeText(field.value);
+      status.dataset.state = 'copied';
       status.textContent = 'Pairing link copied.';
     } catch {
       field.focus();
       field.select();
+      status.dataset.state = 'manual';
       status.textContent = 'Select and copy the pairing link.';
     }
   });

@@ -4,37 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#2fa5c6">
 <title>CodeNotchLive Relay</title>
 <link rel="stylesheet" href="/web/styles.css">
 <script src="/web/dashboard.js" defer></script>
 </head>
 <body>
-<main>
-  <header class="masthead">
-    <span class="mark" aria-hidden="true"></span>
+<header class="notch">
+  <svg class="ring" viewBox="0 0 32 32" aria-hidden="true">
+    <circle class="ring-track" cx="16" cy="16" r="12.5"/>
+    <circle class="ring-arc" cx="16" cy="16" r="12.5" pathLength="100" transform="rotate(-90 16 16)"/>
+  </svg>
+  <div class="notch-text">
     <h1>CodeNotchLive Relay</h1>
-  </header>
+    <p class="status{{if not .Macs}} waiting{{end}}">
+      <span class="dot" aria-hidden="true"></span>
+      <span>
+        {{- with len .Macs}}{{.}} {{if eq . 1}}Mac{{else}}Macs{{end}} linked{{else}}No Mac linked yet{{end}} ·
+        {{with len .Phones}}{{.}} {{if eq . 1}}phone{{else}}phones{{end}}{{else}}no phones{{end}} paired</span>
+    </p>
+  </div>
+</header>
 
-  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<main>
+  {{if .Error}}
+  <div class="panel alert" role="alert">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.3v.1"/></svg>
+    <p>{{.Error}}</p>
+  </div>
+  {{end}}
 
-  <section aria-labelledby="phones">
-    <div class="heading">
-      <h2 id="phones">Phones</h2>
+  <section class="panel" aria-labelledby="phones">
+    <div class="panel-head">
+      <h2 id="phones">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+        Phones
+      </h2>
       <form method="post" action="/admin/invite">
-        <button class="primary">Add phone</button>
+        <button class="capsule prominent">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add phone
+        </button>
       </form>
     </div>
 
     {{if .Invite}}
     <div class="invite">
-      <img src="{{.QR}}" width="236" height="236" alt="CodeNotchLive pairing QR code">
-      <div>
+      <div class="qr"><img src="{{.QR}}" width="236" height="236" alt="CodeNotchLive pairing QR code"></div>
+      <div class="invite-copy">
         <h3>Pair your iPhone</h3>
         <p>Scan in CodeNotchLive or paste the pairing link. This code expires in five minutes and can be used once.</p>
-        <label for="invite">Pairing link</label>
+      </div>
+      <div class="invite-link">
+        <label class="subheading" for="invite">Pairing link</label>
         <div class="link-row">
-          <input id="invite" readonly value="{{.Invite}}">
-          <button type="button" data-copy="invite">Copy link</button>
+          <input class="field" id="invite" readonly value="{{.Invite}}">
+          <button type="button" class="capsule" data-copy="invite">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+            Copy link
+          </button>
         </div>
         <p id="copy-status" role="status"></p>
       </div>
@@ -42,46 +70,74 @@
     {{end}}
 
     {{if .Phones}}
-    <ul class="records" aria-label="Paired phones">
-      {{range .Phones}}
-      <li>
-        <div class="record-name"><strong>{{.Name}}</strong><small>iPhone</small></div>
-        <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
-        <form method="post" action="/admin/revoke" data-confirm="Revoke {{.Name}}? It will need a new pairing code to connect again.">
-          <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
-          <button class="revoke" aria-label="Revoke access for {{.Name}}">Revoke</button>
-        </form>
-      </li>
-      {{end}}
-    </ul>
-    {{else}}<p class="empty">No phones paired.</p>{{end}}
+    <div class="group">
+      <h3 class="subheading" id="phone-list">Paired phones</h3>
+      <ul class="records" aria-labelledby="phone-list">
+        {{range .Phones}}
+        <li>
+          <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
+          <div class="record-name"><strong>{{.Name}}</strong><small>iPhone</small></div>
+          <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
+          <form method="post" action="/admin/revoke" data-confirm="Revoke {{.Name}}? It will need a new pairing code to connect again.">
+            <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
+            <button class="capsule compact destructive" aria-label="Revoke access for {{.Name}}">Revoke</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+    </div>
+    {{else}}
+    <p class="empty">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+      No phones paired yet.
+    </p>
+    {{end}}
   </section>
 
-  <section aria-labelledby="macs">
-    <div class="heading"><h2 id="macs">Macs</h2></div>
+  <section class="panel" aria-labelledby="macs">
+    <div class="panel-head">
+      <h2 id="macs">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
+        Macs
+      </h2>
+    </div>
+
     <form class="mac-form" method="post" action="/admin/mac">
-      <label for="mac-link">Codenotch pairing link</label>
-      <p id="mac-hint">On your Mac, open Phone settings, choose Connect a Phone, then copy the link.</p>
+      <label class="subheading" for="mac-link">Codenotch pairing link</label>
+      <p id="mac-hint" class="footnote">On your Mac, open Phone settings, choose Connect a Phone, then copy the link.</p>
       <div class="link-row">
-        <input id="mac-link" name="link" type="password" autocomplete="off" spellcheck="false" required
+        <input class="field" id="mac-link" name="link" type="password" autocomplete="off" spellcheck="false" required
                maxlength="2048" aria-describedby="mac-hint" placeholder="Paste the Codenotch pairing link">
-        <button>Link Mac</button>
+        <button class="capsule prominent">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
+          Link Mac
+        </button>
       </div>
     </form>
+
     {{if .Macs}}
-    <ul class="records" aria-label="Linked Macs">
-      {{range .Macs}}
-      <li>
-        <div class="record-name"><strong>{{.Name}}</strong><small>Mac</small></div>
-        <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
-        <form method="post" action="/admin/revoke" data-confirm="Unlink {{.Name}}? Every paired phone loses access to it.">
-          <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
-          <button class="revoke" aria-label="Unlink {{.Name}}">Unlink</button>
-        </form>
-      </li>
-      {{end}}
-    </ul>
-    {{else}}<p class="empty">No Macs linked.</p>{{end}}
+    <div class="group">
+      <h3 class="subheading" id="mac-list">Linked Macs</h3>
+      <ul class="records" aria-labelledby="mac-list">
+        {{range .Macs}}
+        <li>
+          <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span>
+          <div class="record-name"><strong>{{.Name}}</strong><small>Mac</small></div>
+          <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
+          <form method="post" action="/admin/revoke" data-confirm="Unlink {{.Name}}? Every paired phone loses access to it.">
+            <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
+            <button class="capsule compact destructive" aria-label="Unlink {{.Name}}">Unlink</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+    </div>
+    {{else}}
+    <p class="empty">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
+      No Macs linked yet.
+    </p>
+    {{end}}
   </section>
 </main>
 </body>
