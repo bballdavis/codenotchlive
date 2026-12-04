@@ -1,0 +1,52 @@
+name: Companion CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci --prefix docs
+      - run: npm run build --prefix docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-docs
+          path: docs/build
+
+  apple:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      - name: Test desktop
+        run: make test-ci
+      - name: Test iPhone companion
+        run: |
+          xcodegen generate --spec iOS/project.yml
+          device_id=$(xcrun simctl list --json devices available | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          for runtime in reversed(sorted(runtimes)):
+              if "iOS" not in runtime:
+                  continue
+              for device in runtimes[runtime]:
+                  if device["isAvailable"] and "iPhone" in device["name"]:
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No iPhone simulator is available")')
+          xcodebuild -project iOS/CodeNotchLive.xcodeproj -scheme CodeNotchLive \
+            -destination "id=$device_id" -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test

@@ -1,0 +1,25 @@
+name: codenotchlive-managed
+
+services:
+  relay:
+    build:
+      context: ./managed
+    ports:
+      - "${RELAY_DEVICE_BIND:-127.0.0.1}:${RELAY_DEVICE_PORT:-8794}:8080"
+      - "${RELAY_ADMIN_BIND:-127.0.0.1}:${RELAY_ADMIN_PORT:-8795}:8081"
+    environment:
+      RELAY_DEVICE_ORIGIN: "${RELAY_DEVICE_ORIGIN:?Set the HTTPS origin used by the iPhone}"
+      RELAY_ADMIN_ORIGIN: "${RELAY_ADMIN_ORIGIN:-http://127.0.0.1:8795}"
+      RELAY_MAC_NETWORKS: "${RELAY_MAC_NETWORKS:?Set the private Mac IP or subnet in CIDR notation}"
+      RELAY_LOCAL_DEV: "${RELAY_LOCAL_DEV:-0}"
+      RELAY_APP_ATTEST_APP_ID: "${RELAY_APP_ATTEST_APP_ID:-}"
+      RELAY_APP_ATTEST_BUILD: "${RELAY_APP_ATTEST_BUILD:-1}"
+    volumes:
+      - state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  state:

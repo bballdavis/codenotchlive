@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>CodeNotchLive Relay</title>
+<link rel="stylesheet" href="/web/styles.css">
+<script src="/web/copy.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <span class="mark" aria-hidden="true"></span>
+    <h1>CodeNotchLive Relay</h1>
+  </header>
+
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+
+  <section aria-labelledby="phones">
+    <div class="heading">
+      <h2 id="phones">Phones</h2>
+      <form method="post" action="/admin/invite">
+        <button class="primary">Add phone</button>
+      </form>
+    </div>
+
+    {{if .Invite}}
+    <div class="invite">
+      <img src="{{.QR}}" width="236" height="236" alt="CodeNotchLive pairing QR code">
+      <div>
+        <h3>Pair your iPhone</h3>
+        <p>Scan in CodeNotchLive or paste the pairing link. This code expires in five minutes and can be used once.</p>
+        <label for="invite">Pairing link</label>
+        <div class="link-row">
+          <input id="invite" readonly value="{{.Invite}}">
+          <button type="button" data-copy="invite">Copy link</button>
+        </div>
+        <p id="copy-status" role="status"></p>
+      </div>
+    </div>
+    {{end}}
+
+    {{if .Phones}}
+    <ul class="records" aria-label="Paired phones">
+      {{range .Phones}}
+      <li>
+        <div class="record-name"><strong>{{.Name}}</strong><small>iPhone</small></div>
+        <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
+        <form method="post" action="/admin/revoke">
+          <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
+          <button class="revoke" aria-label="Revoke access for {{.Name}}">Revoke</button>
+        </form>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<p class="empty">No phones paired.</p>{{end}}
+  </section>
+
+  <section aria-labelledby="macs">
+    <div class="heading"><h2 id="macs">Macs</h2></div>
+    <form class="mac-form" method="post" action="/admin/mac">
+      <label for="mac-link">Codenotch pairing link</label>
+      <p id="mac-hint">On your Mac, open Phone settings, choose Connect a Phone, then copy the link.</p>
+      <div class="link-row">
+        <input id="mac-link" name="link" type="password" autocomplete="off" spellcheck="false" required
+               maxlength="2048" aria-describedby="mac-hint" placeholder="Paste the Codenotch pairing link">
+        <button>Link Mac</button>
+      </div>
+    </form>
+    {{if .Macs}}
+    <ul class="records" aria-label="Linked Macs">
+      {{range .Macs}}
+      <li>
+        <div class="record-name"><strong>{{.Name}}</strong><small>Mac</small></div>
+        <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
+        <form method="post" action="/admin/revoke">
+          <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
+          <button class="revoke" aria-label="Unlink {{.Name}}">Unlink</button>
+        </form>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<p class="empty">No Macs linked.</p>{{end}}
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,82 @@
+---
+title: Architecture
+---
+
+## Data flow
+
+| Layer | Responsibility |
+| --- | --- |
+| Codenotch on Mac | Provider sign-ins, polling, quota normalization, session detection, ring order, and appearance preferences. |
+| Built-in Phone Link server | Private-network pairing, request authentication, and encrypted snapshot responses. |
+| CodeNotchLive on iPhone | QR pairing, secure local storage, foreground and best-effort background refresh, details, and ActivityKit updates. |
+| WidgetKit extension | Render the ActivityKit snapshot on the Lock Screen and in the compact, minimal, and expanded Island. |
+
+```text
+Provider sessions → Codenotch UsageStore → Desktop ring presentation
+                             │
+                             └─ Phone Link v3 → iPhone snapshot
+                                                    ├─ Ring details
+                                                    └─ ActivityKit → Island and Lock Screen
+```
+
+The iPhone receives the same provider IDs and usage windows the desktop
+already computes. The Mac applies its headline choices before sending a
+snapshot. It also sends the original five-hour and weekly window IDs so the
+compact Island can choose the highest spent percentage even when the Mac’s
+main ring uses a different window. The app and widget use the same activity
+projection. The full app shows all delivered providers in Mac order, and the
+activity card shows as many rings as fit with a count for the rest.
+
+## Upstream code
+
+The fork compiles Codenotch’s Phone Link crypto, wire types, quota colors,
+ring arc, percentage formatting, and provider glyphs from `Sources/` into
+the iOS targets. Changes to provider adapters, sign-in, and polling land on
+the Mac through ordinary upstream merges. The iPhone consumes those readings
+without adding a provider SDK, account login, or separate Mac daemon.
+An optional [self-hosted relay](relay.md) forwards the same encrypted traffic.
+The Mac remains the authority for pairing and readings.
+
+Mobile additions to the v3 JSON are optional. They carry window IDs, provider
+glyphs, and the subset of the Mac’s preferences that controls the iPhone usage
+arcs and labels. Old v3 snapshots still render using their headline and
+defaults. The desktop’s window positioning, custom icons, pace marks, agent animations and local-runtime
+cells belong to the Mac in v1. Phone Link’s current scope is provider quota
+readings.
+
+## Phone Link
+
+| Request | When the iPhone uses it |
+| --- | --- |
+| `POST /api/v3/pair` | A user scans or pastes the one-time QR link from the Mac. |
+| `GET /api/v3/snapshot` | Opening the app, foreground polling, or an iOS background refresh. |
+| `POST /api/v3/refresh` | Pull-to-refresh or the explicit refresh button. |
+
+Phone Link v3 authenticates requests and encrypts responses with keys derived
+for the pairing. The phone keeps the connection credential in Keychain. The
+last verified reading stays local to that pairing and can be shown with a
+stale indication while the Mac is unreachable. The Mac keeps all provider
+credentials. The Mac can revoke a phone from its Phone settings.
+
+The phone only accepts the private IPv4 hosts advertised by Phone Link. If
+the Mac’s address changes, generate a fresh QR code. A VPN subnet route can
+make the same private address reachable from outside the home network.
+
+Pairing starts at the Mac’s window and closes on success or expiry. A phone
+request signs its method, path, timestamp, nonce, and body. The client verifies
+the encrypted response before applying or caching it. If an unauthenticated
+error or a network failure arrives, the app keeps the current pairing and
+last verified reading. Disconnect on iPhone deletes its local pairing and
+cache. Remove the device on the Mac to revoke its server-side access.
+
+[Upstream v3 protocol and test vectors](https://github.com/vinzdg/codenotch/blob/main/PHONE-LINK-V3.md)
+
+## Activity lifecycle
+
+The user starts one Live Activity from the app. Foreground fetches can supply
+new ActivityKit content immediately. When the app is suspended, iOS
+schedules any background fetches. The widget renders its provided content
+and local timer. It cannot open a network connection. A successful snapshot
+advances the stale date. iOS controls the lifetime of a Live Activity.
+
+[Apple’s Live Activity update model](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)

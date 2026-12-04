@@ -1,0 +1,195 @@
+import CryptoKit
+import DeviceCheck
+import Foundation
+
+struct RelayInvite {
+    let origin: URL
+    let code: String
+
+    init(_ raw: String) throws {
+        guard let parts = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme == "codenotchlive", parts.host == "relay-pair",
+              parts.path.isEmpty, parts.user == nil, parts.password == nil, parts.port == nil,
+              parts.fragment == nil, let items = parts.queryItems,
+              items.count == 2,
+              let endpoint = items.first(where: { $0.name == "url" })?.value,
+              let code = items.first(where: { $0.name == "code" })?.value,
+              code.utf8.count == 43, code.utf8.allSatisfy(Self.isBase64URL),
+              var origin = URLComponents(string: endpoint),
+              let host = origin.host, !host.isEmpty,
+              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+              origin.path.isEmpty || origin.path == "/" else { throw ManagedRelayClient.Failure.invite }
+        if origin.scheme != "https" {
+            #if DEBUG
+            guard origin.scheme == "http", Self.isLocal(host) else { throw ManagedRelayClient.Failure.invite }
+            #else
+            throw ManagedRelayClient.Failure.invite
+            #endif
+        }
+        origin.path = ""
+        guard let url = origin.url else { throw ManagedRelayClient.Failure.invite }
+        self.origin = url
+        self.code = code
+    }
+
+    private static func isBase64URL(_ byte: UInt8) -> Bool {
+        (65...90).contains(byte) || (97...122).contains(byte) ||
+        (48...57).contains(byte) || byte == 45 || byte == 95
+    }
+
+    #if DEBUG
+    private static func isLocal(_ host: String) -> Bool {
+        let raw = host.split(separator: ".", omittingEmptySubsequences: false)
+        let parts = raw.compactMap { UInt8($0) }
+        guard raw.count == 4, parts.count == 4,
+              zip(raw, parts).allSatisfy({ $0.0 == String($0.1) }) else { return false }
+        switch (parts[0], parts[1]) {
+        case (127, _), (10, _), (172, 16...31), (192, 168): return true
+        default: return false
+        }
+    }
+    #endif
+}
+
+struct RelaySource: Decodable, Identifiable, Equatable {
+    let id: String
+    let name: String
+}
+
+struct RelaySources: Decodable {
+    let sources: [RelaySource]
+    let selectedId: String
+}
+
+final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
+    enum Failure: LocalizedError {
+        case invite, unavailable, expiredInvite, unauthorized, noMac, invalidResponse, busy, attestation
+
+        var errorDescription: String? {
+            switch self {
+            case .invite: return "Use a current pairing link from the relay dashboard."
+            case .unavailable: return "Couldn’t reach the relay or the Mac behind it."
+            case .expiredInvite: return "The relay code expired or has already been used. Create a fresh code."
+            case .unauthorized: return "The relay rejected this iPhone. Check its access in the relay dashboard."
+            case .noMac: return "Choose a Mac that is linked to this relay."
+            case .invalidResponse: return "The relay returned an unexpected response."
+            case .busy: return "The relay is busy. Try again shortly."
+            case .attestation: return "This iPhone couldn’t verify CodeNotchLive for internet pairing. Use a supported, distributed build and try a fresh code."
+            }
+        }
+    }
+
+    private struct Enrollment: Encodable {
+        let code: String
+        let name: String
+        let publicKey: Data
+        let attestationKeyId: String?
+        let attestation: Data?
+    }
+
+    private struct Enrolled: Decodable { let id: String }
+    private struct Selection: Encodable { let id: String }
+
+    private let session: URLSession
+
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForResource = 34
+        self.session = URLSession(configuration: configuration)
+    }
+
+    func pair(_ invite: RelayInvite, deviceName: String) async throws -> PhoneConnection {
+        let key = Curve25519.Signing.PrivateKey()
+        let publicKey = key.publicKey.rawRepresentation
+        var keyID: String?
+        var proof: Data?
+        if invite.origin.scheme == "https" {
+            let service = DCAppAttestService.shared
+            guard service.isSupported else { throw Failure.attestation }
+            let message = "codenotchlive/attest/v1\n\(invite.code)\n\(publicKey.base64EncodedString())"
+            do {
+                let id = try await service.generateKey()
+                proof = try await service.attestKey(id, clientDataHash: Data(SHA256.hash(data: Data(message.utf8))))
+                keyID = id
+            } catch {
+                try Task.checkCancellation()
+                throw Failure.attestation
+            }
+        }
+        let body = try JSONEncoder().encode(Enrollment(code: invite.code, name: deviceName, publicKey: publicKey,
+                                                       attestationKeyId: keyID, attestation: proof))
+        let request = makeRequest(invite.origin, path: "enroll", method: "POST", body: body)
+        let data = try await send(request, expected: 201, enrollment: true)
+        let result = try JSONDecoder().decode(Enrolled.self, from: data)
+        guard result.id.utf8.count == 22 else { throw Failure.invalidResponse }
+        return PhoneConnection(hosts: [], port: 0, name: invite.origin.host ?? "Relay",
+                               deviceID: result.id, secret: key.rawRepresentation, relayOrigin: invite.origin)
+    }
+
+    func sources(_ connection: PhoneConnection) async throws -> RelaySources {
+        let request = try signed(connection, path: "sources")
+        return try JSONDecoder().decode(RelaySources.self, from: await send(request))
+    }
+
+    func choose(_ source: RelaySource, connection: PhoneConnection) async throws {
+        let body = try JSONEncoder().encode(Selection(id: source.id))
+        let request = try signed(connection, path: "source", method: "PUT", body: body)
+        _ = try await send(request, expected: 204)
+    }
+
+    func snapshot(_ connection: PhoneConnection, refreshProviders: Bool) async throws -> UsageSnapshot {
+        let request = try signed(connection, path: refreshProviders ? "refresh" : "snapshot",
+                                 method: refreshProviders ? "POST" : "GET")
+        return try JSONDecoder().decode(UsageSnapshot.self, from: await send(request))
+    }
+
+    private func makeRequest(_ origin: URL, path: String, method: String, body: Data?) -> URLRequest {
+        var request = URLRequest(url: origin.appending(path: "v1/device/\(path)"), timeoutInterval: 31)
+        request.httpMethod = method
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    private func signed(_ connection: PhoneConnection, path: String, method: String = "GET",
+                        body: Data? = nil) throws -> URLRequest {
+        guard let origin = connection.relayOrigin else { throw Failure.invalidResponse }
+        var request = makeRequest(origin, path: path, method: method, body: body)
+        let timestamp = String(Int(Date.now.timeIntervalSince1970))
+        let nonce = try PhoneLinkCrypto.randomBytes(count: 16).hexString
+        let digest = Data(SHA256.hash(data: body ?? Data())).hexString
+        let message = ["codenotchlive/device/v1", connection.deviceID, method,
+                       "/v1/device/\(path)", timestamp, nonce, digest].joined(separator: "\n")
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: connection.secret)
+        let signature = try key.signature(for: Data(message.utf8)).base64EncodedString()
+        request.setValue(connection.deviceID, forHTTPHeaderField: "X-Relay-Device")
+        request.setValue(timestamp, forHTTPHeaderField: "X-Relay-Timestamp")
+        request.setValue(nonce, forHTTPHeaderField: "X-Relay-Nonce")
+        request.setValue(signature, forHTTPHeaderField: "X-Relay-Signature")
+        return request
+    }
+
+    private func send(_ request: URLRequest, expected: Int = 200, enrollment: Bool = false) async throws -> Data {
+        let result: (Data, URLResponse)
+        do { result = try await session.data(for: request, delegate: self) }
+        catch {
+            try Task.checkCancellation()
+            throw Failure.unavailable
+        }
+        guard let response = result.1 as? HTTPURLResponse else { throw Failure.invalidResponse }
+        switch response.statusCode {
+        case expected: return result.0
+        case 401: throw enrollment ? Failure.expiredInvite : Failure.unauthorized
+        case 403 where enrollment: throw Failure.attestation
+        case 409: throw Failure.noMac
+        case 429: throw Failure.busy
+        case 502, 503, 504: throw Failure.unavailable
+        default: throw Failure.invalidResponse
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}

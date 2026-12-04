@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>CodeNotchLive</string>
+    <key>UILaunchScreen</key>
+    <dict/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.bballdavis.codenotchlive</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>codenotchlive</string><string>codenotch</string></array>
+        </dict>
+    </array>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan a pairing code from your relay dashboard or Codenotch on your Mac.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Read usage rings from your paired Mac or a relay on your local network.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <key>UIBackgroundModes</key>
+    <array><string>fetch</string></array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array><string>com.bballdavis.codenotchlive.refresh</string></array>
+    <key>UISupportedInterfaceOrientations</key>
+    <array><string>UIInterfaceOrientationPortrait</string></array>
+</dict>
+</plist>

@@ -1,0 +1,102 @@
+name: CodeNotchLive
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CodeNotchLive:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: ["Simulator.entitlements", "Device.entitlements"]
+      - Shared
+      - ../Sources/PhoneLink/PhoneLinkCrypto.swift
+      - &ringSettings ../Sources/PhoneLink/PhoneLinkRingSettings.swift
+      - &snapshot ../Sources/PhoneLink/PhoneLinkSnapshot.swift
+      - &percent ../Sources/Model/Percent.swift
+      - &palette ../Sources/DesignSystem/Palette.swift
+      - &design ../Sources/DesignSystem/Design.swift
+      - &glyph ../Sources/Providers/ProviderGlyph.swift
+      - &outline ../Sources/Providers/GlyphOutline.swift
+      - &band ../Sources/Model/UsageBand.swift
+      - &arc ../Sources/Features/UsageRingArc.swift
+      - &assets ../Sources/Assets.xcassets
+      - ../Sources/Features/ProviderRing.swift
+      - ../Sources/Features/BusyWave.swift
+      - ../Sources/Notch/NotchMotion.swift
+      - ../Sources/Notch/NotchLayout.swift
+      - ../Sources/Notch/NotchEdge.swift
+      - ../Sources/Notch/SideNotchShape.swift
+      - ../Sources/DesignSystem/Typography.swift
+      - ../Sources/Sessions/ActivitySummary.swift
+      - ../Sources/Sessions/AgentSession.swift
+      - ../Sources/Settings/AccentColor.swift
+      - ../Sources/Settings/BusyIndicatorStyle.swift
+      - ../Sources/Settings/ColorTransitionStyle.swift
+      - ../Sources/Settings/WeeklyRing.swift
+      - ../Sources/Settings/NotchSurfaceStyle.swift
+      - ../Sources/Settings/AppLanguage.swift
+      - ../Sources/Features/UsageCardComponents.swift
+      - ../Sources/Model/ResetCopy.swift
+      - ../Sources/Model/ElapsedCopy.swift
+      - ../Sources/L10n.swift
+      - ../Sources/Localizable.xcstrings
+    dependencies:
+      - target: CodeNotchLiveActivity
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": App/Simulator.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": App/Device.entitlements
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  CodeNotchLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+      - *ringSettings
+      - *snapshot
+      - *percent
+      - *palette
+      - *design
+      - *glyph
+      - *outline
+      - *band
+      - *arc
+      - *assets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive.activity
+        INFOPLIST_FILE: Widget/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  CodeNotchLiveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: CodeNotchLive
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  CodeNotchLive:
+    build:
+      targets:
+        CodeNotchLive: all
+    test:
+      targets:
+        - CodeNotchLiveTests
