@@ -23,6 +23,11 @@ import (
 	"time"
 )
 
+var (
+	errMacDeclined = errors.New("the Mac declined the Phone Link request")
+	errMacBusy     = errors.New("the Mac is busy; try again shortly")
+)
+
 type MacClient struct {
 	Networks []netip.Prefix
 	HTTP     *http.Client
@@ -49,10 +54,12 @@ func (c MacClient) allowed(host string) bool {
 	return false
 }
 
-func (c MacClient) pair(ctx context.Context, link string) (Mac, error) {
+// parseLink reads a Codenotch Phone Link v3 pairing link and picks the first
+// advertised address inside the relay's configured networks.
+func (c MacClient) parseLink(link string) (string, []byte, error) {
 	u, err := url.Parse(strings.TrimSpace(link))
 	if err != nil || u.Scheme != "codenotch" || u.Host != "pair" || u.User != nil {
-		return Mac{}, errors.New("paste a fresh Codenotch Phone Link QR link")
+		return "", nil, errors.New("paste a fresh Codenotch Phone Link QR link")
 	}
 	q := u.Query()
 	hosts := strings.Split(q.Get("h"), ",")
@@ -66,9 +73,16 @@ func (c MacClient) pair(ctx context.Context, link string) (Mac, error) {
 	port, err := strconv.Atoi(q.Get("p"))
 	code, codeErr := hex.DecodeString(q.Get("c"))
 	if q.Get("v") != "3" || host == "" || port < 1 || port > 65535 || err != nil || codeErr != nil || len(code) != 16 {
-		return Mac{}, errors.New("the Mac address must be in the relay’s configured private network and Phone Link v3 is required")
+		return "", nil, errors.New("the Mac address must be in the relay’s configured private network and Phone Link v3 is required")
 	}
-	address := fmt.Sprintf("%s:%d", host, port)
+	return fmt.Sprintf("%s:%d", host, port), code, nil
+}
+
+func (c MacClient) pair(ctx context.Context, link string) (Mac, error) {
+	address, code, err := c.parseLink(link)
+	if err != nil {
+		return Mac{}, err
+	}
 	device := randomBytesHex(16)
 	name := "CodeNotchLive Relay"
 	input, _ := json.Marshal(map[string]string{"deviceId": device, "name": name, "platform": "web"})
@@ -155,8 +169,16 @@ func (c MacClient) request(ctx context.Context, address, device, path, method st
 		return nil, errors.New("the relay could not reach the Mac")
 	}
 	defer reply.Body.Close()
-	if reply.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the Mac declined the Phone Link request (HTTP %d)", reply.StatusCode)
+	switch reply.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
+		// Codenotch answers 401 once the relay's pairing is removed and 403 while
+		// phone access is switched off, so the operator has something to fix.
+		return nil, fmt.Errorf("%w (HTTP %d)", errMacDeclined, reply.StatusCode)
+	case http.StatusTooManyRequests:
+		return nil, errMacBusy
+	default:
+		return nil, fmt.Errorf("the Mac could not answer the Phone Link request (HTTP %d)", reply.StatusCode)
 	}
 	encoded, err := io.ReadAll(io.LimitReader(reply.Body, 1024*1024+1))
 	if err != nil || len(encoded) > 1024*1024 {

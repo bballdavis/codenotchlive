@@ -12,3 +12,10 @@ document.querySelectorAll('[data-copy]').forEach(button => {
     }
   });
 });
+
+// Revoking a phone or unlinking a Mac takes effect at once, so ask first.
+document.querySelectorAll('form[data-confirm]').forEach(form => {
+  form.addEventListener('submit', event => {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
+});

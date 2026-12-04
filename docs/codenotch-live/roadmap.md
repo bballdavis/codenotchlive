@@ -16,7 +16,9 @@ title: Delivery plan
 The test release is ready for broader device testing when a freshly installed
 phone can pair, start the activity, select the right provider from the Island,
 and recover after the Mac goes offline. Run the scenario once on a local
-network and, where available, once over a user-managed VPN. Treat iOS
+network and once through the managed relay from a cellular connection. The
+managed relay release gate includes TestFlight app attestation, dashboard
+isolation, phone revocation, and hybrid TLS verification at the deployed edge. Treat iOS
 background delivery as an observed result. A delayed refresh must leave a
 stale indicator and a way to reconnect by opening the app.
 

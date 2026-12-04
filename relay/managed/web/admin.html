@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>CodeNotchLive Relay</title>
 <link rel="stylesheet" href="/web/styles.css">
-<script src="/web/copy.js" defer></script>
+<script src="/web/dashboard.js" defer></script>
 </head>
 <body>
 <main>
@@ -47,7 +47,7 @@
       <li>
         <div class="record-name"><strong>{{.Name}}</strong><small>iPhone</small></div>
         <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
-        <form method="post" action="/admin/revoke">
+        <form method="post" action="/admin/revoke" data-confirm="Revoke {{.Name}}? It will need a new pairing code to connect again.">
           <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
           <button class="revoke" aria-label="Revoke access for {{.Name}}">Revoke</button>
         </form>
@@ -74,7 +74,7 @@
       <li>
         <div class="record-name"><strong>{{.Name}}</strong><small>Mac</small></div>
         <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
-        <form method="post" action="/admin/revoke">
+        <form method="post" action="/admin/revoke" data-confirm="Unlink {{.Name}}? Every paired phone loses access to it.">
           <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
           <button class="revoke" aria-label="Unlink {{.Name}}">Unlink</button>
         </form>

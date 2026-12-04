@@ -35,7 +35,10 @@ the iOS targets. Changes to provider adapters, sign-in, and polling land on
 the Mac through ordinary upstream merges. The iPhone consumes those readings
 without adding a provider SDK, account login, or separate Mac daemon.
 An optional [self-hosted relay](relay.md) forwards the same encrypted traffic.
-The Mac remains the authority for pairing and readings.
+The Mac remains the authority for Phone Link pairing and provider readings.
+The [managed relay](managed-relay.md) adds its own phone enrollment, Mac
+selection and private dashboard. It connects to the Mac using the same
+Phone Link protocol and gives the iPhone a single HTTPS endpoint.
 
 Mobile additions to the v3 JSON are optional. They carry window IDs, provider
 glyphs, and the subset of the Mac’s preferences that controls the iPhone usage

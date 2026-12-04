@@ -13,6 +13,9 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
@@ -28,10 +31,10 @@ var (
 )
 
 type appAttest struct {
-	appID   string
-	build   string
-	roots   *x509.CertPool
-	decoder cbor.DecMode
+	appID    string
+	minBuild []int
+	roots    *x509.CertPool
+	decoder  cbor.DecMode
 }
 
 type attestationObject struct {
@@ -42,9 +45,10 @@ type attestationObject struct {
 	} `cbor:"attStmt"`
 }
 
-func newAppAttest(appID, build string) (*appAttest, error) {
-	if !appIDPattern.MatchString(appID) || build == "" {
-		return nil, errors.New("set RELAY_APP_ATTEST_APP_ID and RELAY_APP_ATTEST_BUILD for the distributed iOS app")
+func newAppAttest(appID, minBuild string) (*appAttest, error) {
+	floor, ok := buildNumber(minBuild)
+	if !appIDPattern.MatchString(appID) || !ok {
+		return nil, errors.New("set RELAY_APP_ATTEST_APP_ID and RELAY_APP_ATTEST_MIN_BUILD for the distributed iOS app")
 	}
 	opts := cbor.DecOptions{
 		DupMapKey: cbor.DupMapKeyEnforcedAPF, IndefLength: cbor.IndefLengthForbidden,
@@ -58,7 +62,7 @@ func newAppAttest(appID, build string) (*appAttest, error) {
 	if !roots.AppendCertsFromPEM(appleAppAttestRoot) {
 		return nil, errors.New("invalid Apple App Attestation Root CA")
 	}
-	return &appAttest{appID: appID, build: build, roots: roots, decoder: decoder}, nil
+	return &appAttest{appID: appID, minBuild: floor, roots: roots, decoder: decoder}, nil
 }
 
 func (a *appAttest) verify(keyID string, raw []byte, challenge [32]byte, now time.Time) bool {
@@ -143,9 +147,35 @@ func (a *appAttest) validAuthData(data, id []byte) bool {
 			Category uint32 `cbor:"apple_validation_category_01"`
 			Build    string `cbor:"apple_bundle_version_01"`
 		}
-		if decoder.Decode(&claims) != nil || (claims.Category != 2 && claims.Category != 4) || claims.Build != a.build {
+		if decoder.Decode(&claims) != nil {
+			return false
+		}
+		// Apple's categories: 2 is TestFlight and 4 is the App Store. A minimum
+		// build lets operators refuse old builds without blocking each release.
+		build, ok := buildNumber(claims.Build)
+		if (claims.Category != 2 && claims.Category != 4) || !ok || slices.Compare(build, a.minBuild) < 0 {
 			return false
 		}
 	}
 	return decoder.Decode(new(cbor.RawMessage)) == io.EOF
+}
+
+// buildNumber parses a dotted numeric bundle version such as "42" or "1.2.3".
+// Trailing zero components are dropped so that "1.0" and "1" compare equal.
+func buildNumber(value string) ([]int, bool) {
+	if value == "" || len(value) > 32 {
+		return nil, false
+	}
+	var parts []int
+	for _, part := range strings.Split(value, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 || part != strconv.Itoa(n) {
+			return nil, false
+		}
+		parts = append(parts, n)
+	}
+	for len(parts) > 1 && parts[len(parts)-1] == 0 {
+		parts = parts[:len(parts)-1]
+	}
+	return parts, true
 }

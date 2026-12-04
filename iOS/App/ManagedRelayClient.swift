@@ -63,7 +63,7 @@ struct RelaySources: Decodable {
 
 final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
     enum Failure: LocalizedError {
-        case invite, unavailable, expiredInvite, unauthorized, noMac, invalidResponse, busy, attestation
+        case invite, unavailable, expiredInvite, unauthorized, noMac, macDeclined, invalidResponse, busy, attestation
 
         var errorDescription: String? {
             switch self {
@@ -72,6 +72,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
             case .expiredInvite: return "The relay code expired or has already been used. Create a fresh code."
             case .unauthorized: return "The relay rejected this iPhone. Check its access in the relay dashboard."
             case .noMac: return "Choose a Mac that is linked to this relay."
+            case .macDeclined: return "The Mac declined the relay. Check Phone settings on the Mac, or link it again in the relay dashboard."
             case .invalidResponse: return "The relay returned an unexpected response."
             case .busy: return "The relay is busy. Try again shortly."
             case .attestation: return "This iPhone couldn’t verify CodeNotchLive for internet pairing. Use a supported, distributed build and try a fresh code."
@@ -184,6 +185,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         case 401: throw enrollment ? Failure.expiredInvite : Failure.unauthorized
         case 403 where enrollment: throw Failure.attestation
         case 409: throw Failure.noMac
+        case 424: throw Failure.macDeclined
         case 429: throw Failure.busy
         case 502, 503, 504: throw Failure.unavailable
         default: throw Failure.invalidResponse

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -40,14 +41,14 @@ type Store struct {
 	mu      sync.Mutex
 	records Records
 	invites map[[32]byte]time.Time
-	nonces  map[string]time.Time
+	nonces  map[string]map[string]time.Time // phone ID -> nonce -> expiry
 	path    string
 }
 
 func newStore(path string) (*Store, error) {
 	s := &Store{
 		records: Records{Phones: map[string]Phone{}, Macs: map[string]Mac{}},
-		invites: map[[32]byte]time.Time{}, nonces: map[string]time.Time{}, path: path,
+		invites: map[[32]byte]time.Time{}, nonces: map[string]map[string]time.Time{}, path: path,
 	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -86,10 +87,19 @@ func (s *Store) save(records Records) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Rename(file.Name(), s.path); err == nil {
-		s.records = records
+	if err = os.Rename(file.Name(), s.path); err != nil {
+		return err
 	}
-	return err
+	// Sync the directory so a revocation that was reported as done survives a crash.
+	if dir, err := os.Open(filepath.Dir(s.path)); err == nil {
+		err = dir.Sync()
+		dir.Close()
+		if err != nil {
+			return err
+		}
+	}
+	s.records = records
+	return nil
 }
 
 func (s *Store) update(change func(Records) error) error {
@@ -104,6 +114,26 @@ func (s *Store) updateLocked(change func(Records) error) error {
 		return err
 	}
 	return s.save(records)
+}
+
+// linkMac stores a newly paired Mac. Linking a Mac at an address that is already
+// linked replaces its pairing secret but keeps its ID, so phones that chose it
+// keep working after the Mac's Phone settings drop and re-add the relay.
+func (s *Store) linkMac(mac Mac, max int) error {
+	return s.update(func(records Records) error {
+		for id, existing := range records.Macs {
+			if existing.Address == mac.Address {
+				mac.ID, mac.LastUsed = id, existing.LastUsed
+				records.Macs[id] = mac
+				return nil
+			}
+		}
+		if len(records.Macs) >= max {
+			return fmt.Errorf("this relay already has %d Macs", max)
+		}
+		records.Macs[mac.ID] = mac
+		return nil
+	})
 }
 
 func (s *Store) view() Records {
@@ -131,6 +161,12 @@ func (s *Store) validInvite(code string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.invites[sha256.Sum256([]byte(code))].After(now)
+}
+
+func (s *Store) dropInvite(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.invites, sha256.Sum256([]byte(code)))
 }
 
 func (s *Store) enroll(code string, phone Phone, now time.Time) error {
@@ -165,12 +201,23 @@ func (s *Store) recordRequest(id, nonce string, now time.Time) (Phone, bool) {
 	if !ok {
 		return Phone{}, false
 	}
-	prune(s.nonces, now)
-	key := id + ":" + nonce
-	if _, seen := s.nonces[key]; seen || len(s.nonces) >= 4096 {
+	for phoneID, seen := range s.nonces {
+		if prune(seen, now); len(seen) == 0 {
+			delete(s.nonces, phoneID)
+		}
+	}
+	seen := s.nonces[id]
+	if seen == nil {
+		seen = map[string]time.Time{}
+		s.nonces[id] = seen
+	}
+	// Timestamps are accepted up to 60 s either side of now, so a nonce must
+	// outlive any timestamp that could still pass: 3 minutes covers both edges.
+	// The per-phone cap stops one phone from crowding out the others.
+	if _, used := seen[nonce]; used || len(seen) >= maxNoncesPerPhone {
 		return Phone{}, false
 	}
-	s.nonces[key] = now.Add(2 * time.Minute)
+	seen[nonce] = now.Add(3 * time.Minute)
 	if now.Sub(phone.LastUsed) >= time.Minute {
 		phone.LastUsed = now
 		// Refreshing the display timestamp is auxiliary to authorizing the read.
@@ -178,6 +225,8 @@ func (s *Store) recordRequest(id, nonce string, now time.Time) (Phone, bool) {
 	}
 	return phone, true
 }
+
+const maxNoncesPerPhone = 64
 
 func prune[K comparable](values map[K]time.Time, now time.Time) {
 	for key, expiry := range values {

@@ -18,8 +18,9 @@ Dynamic Island.
 4. Tap **Start Live Activity**. Tap its compact ring to open the large summary
    in the app, or touch and hold it to open the system’s expanded Island.
 
-To pair through your own container, follow [Local relay](relay.md) and link
-the relay on the Mac first.
+To pair the phone to your own dashboard first and reach your Mac away from
+home, use the [Managed relay](managed-relay.md). The simpler
+[Local relay](relay.md) forwards Phone Link on your LAN or VPN.
 
 Use **Try demo rings** to exercise the interface before connecting to a Mac.
 See [Build and test](testing.md) for Xcode and device steps.

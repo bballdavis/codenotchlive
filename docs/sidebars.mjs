@@ -3,6 +3,7 @@ export default {
     'index',
     'architecture',
     'relay',
+    'managed-relay',
     'testing',
     'upstream',
     'roadmap',

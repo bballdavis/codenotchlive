@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/subtle"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -12,6 +13,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -43,9 +45,31 @@ type App struct {
 	DeviceOrigin  string
 	AdminOrigin   string
 	AdminHost     string
+	AdminToken    string
 	Attest        *appAttest
 	upstreamSlots chan struct{}
 	inviteLimit   minuteLimit
+	busyMu        sync.Mutex
+	busy          map[string]bool
+}
+
+// claimUpstream allows one Mac request in flight per phone, so a single phone
+// cannot take every upstream slot from the others.
+func (a *App) claimUpstream(id string) (release func(), ok bool) {
+	a.busyMu.Lock()
+	defer a.busyMu.Unlock()
+	if a.busy == nil {
+		a.busy = map[string]bool{}
+	}
+	if a.busy[id] {
+		return nil, false
+	}
+	a.busy[id] = true
+	return func() {
+		a.busyMu.Lock()
+		delete(a.busy, id)
+		a.busyMu.Unlock()
+	}, true
 }
 
 type minuteLimit struct {
@@ -83,6 +107,22 @@ func origin(value string, allowHTTP bool) (*url.URL, error) {
 	return u, nil
 }
 
+// adminAccess keeps the dashboard, which has no sign-in of its own, on loopback
+// unless a sign-in proxy fronts it over HTTPS and adds the shared admin token.
+func adminAccess(u *url.URL, token string) error {
+	if token != "" && len(token) < 32 {
+		return errors.New("RELAY_ADMIN_TOKEN must be at least 32 characters")
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	if err == nil && ip.IsLoopback() {
+		return nil
+	}
+	if u.Scheme != "https" || token == "" {
+		return errors.New("a dashboard origin other than loopback must be HTTPS behind a sign-in proxy that adds RELAY_ADMIN_TOKEN")
+	}
+	return nil
+}
+
 func main() {
 	local := os.Getenv("RELAY_LOCAL_DEV") == "1"
 	device, err := origin(os.Getenv("RELAY_DEVICE_ORIGIN"), local)
@@ -95,7 +135,7 @@ func main() {
 			log.Fatal("local test mode requires a private HTTP device origin")
 		}
 	} else {
-		attest, err = newAppAttest(os.Getenv("RELAY_APP_ATTEST_APP_ID"), os.Getenv("RELAY_APP_ATTEST_BUILD"))
+		attest, err = newAppAttest(os.Getenv("RELAY_APP_ATTEST_APP_ID"), os.Getenv("RELAY_APP_ATTEST_MIN_BUILD"))
 		if err != nil {
 			log.Fatal("device attestation: ", err)
 		}
@@ -103,6 +143,10 @@ func main() {
 	admin, err := origin(os.Getenv("RELAY_ADMIN_ORIGIN"), true)
 	if err != nil {
 		log.Fatal("admin origin: ", err)
+	}
+	adminToken := os.Getenv("RELAY_ADMIN_TOKEN")
+	if err := adminAccess(admin, adminToken); err != nil {
+		log.Fatal("admin access: ", err)
 	}
 	var networks []netip.Prefix
 	for _, entry := range strings.Split(os.Getenv("RELAY_MAC_NETWORKS"), ",") {
@@ -117,7 +161,7 @@ func main() {
 		log.Fatal("cannot open relay state: ", err)
 	}
 	app := &App{Store: store, Mac: newMacClient(networks), DeviceOrigin: device.String(),
-		AdminOrigin: admin.String(), AdminHost: admin.Host, Attest: attest, upstreamSlots: make(chan struct{}, 8)}
+		AdminOrigin: admin.String(), AdminHost: admin.Host, AdminToken: adminToken, Attest: attest, upstreamSlots: make(chan struct{}, 8)}
 
 	adminServer := newServer(":8081", app.adminHandler())
 	deviceServer := newServer(":8080", app.deviceHandler())
@@ -151,10 +195,6 @@ func (a *App) deviceHandler() http.Handler {
 
 func (a *App) enroll(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
-	if !a.inviteLimit.allow(now, 40) {
-		http.Error(w, "please try again later", 429)
-		return
-	}
 	var input struct {
 		Code             string
 		Name             string
@@ -172,13 +212,21 @@ func (a *App) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	phone := Phone{ID: randomToken(16), Name: name, Key: input.PublicKey, LastUsed: now}
+	// Unknown codes are 256-bit random and cheap to reject, so they must not
+	// spend the shared budget that protects attestation checks.
 	if !a.Store.validInvite(input.Code, now) {
 		http.Error(w, "invalid or expired invite", 401)
+		return
+	}
+	if !a.inviteLimit.allow(now, 40) {
+		http.Error(w, "please try again later", 429)
 		return
 	}
 	if a.Attest != nil {
 		challenge := sha256.Sum256([]byte("codenotchlive/attest/v1\n" + input.Code + "\n" + base64.StdEncoding.EncodeToString(input.PublicKey)))
 		if !a.Attest.verify(input.AttestationKeyID, input.Attestation, challenge, now) {
+			// A failed attestation spends the invite: the phone asks for a fresh code.
+			a.Store.dropInvite(input.Code)
 			http.Error(w, "this iPhone could not verify the app", 403)
 			return
 		}
@@ -294,6 +342,12 @@ func (a *App) snapshot(w http.ResponseWriter, r *http.Request, phone Phone, body
 		http.Error(w, "select a Mac first", 409)
 		return
 	}
+	release, ok := a.claimUpstream(phone.ID)
+	if !ok {
+		http.Error(w, "a request from this phone is already in progress", 429)
+		return
+	}
+	defer release()
 	select {
 	case a.upstreamSlots <- struct{}{}:
 		defer func() { <-a.upstreamSlots }()
@@ -302,8 +356,16 @@ func (a *App) snapshot(w http.ResponseWriter, r *http.Request, phone Phone, body
 		return
 	}
 	data, err := a.Mac.snapshot(r.Context(), mac, r.Method == http.MethodPost)
-	if err != nil {
-		http.Error(w, err.Error(), 502)
+	switch {
+	case errors.Is(err, errMacDeclined):
+		// 424: the relay accepted the phone, but the Mac refused the relay.
+		http.Error(w, err.Error(), http.StatusFailedDependency)
+		return
+	case errors.Is(err, errMacBusy):
+		http.Error(w, err.Error(), http.StatusTooManyRequests)
+		return
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	records := a.Store.view()
@@ -314,12 +376,17 @@ func (a *App) snapshot(w http.ResponseWriter, r *http.Request, phone Phone, body
 	}
 	// Phone Link includes session names and details. The remote ring API needs quota only.
 	var snapshot map[string]json.RawMessage
-	if json.Unmarshal(data, &snapshot) != nil || len(snapshot["server"]) == 0 || len(snapshot["providers"]) == 0 {
+	var providers []map[string]json.RawMessage
+	if json.Unmarshal(data, &snapshot) != nil || len(snapshot["server"]) == 0 ||
+		json.Unmarshal(snapshot["providers"], &providers) != nil || providers == nil {
 		http.Error(w, "invalid usage snapshot", 502)
 		return
 	}
-	clean := map[string]json.RawMessage{
-		"server": snapshot["server"], "providers": snapshot["providers"], "sessions": json.RawMessage("[]"),
+	for _, provider := range providers {
+		delete(provider, "projects")
+	}
+	clean := map[string]any{
+		"server": snapshot["server"], "providers": providers, "sessions": []any{},
 	}
 	if settings := snapshot["ringSettings"]; settings != nil {
 		clean["ringSettings"] = settings
@@ -351,7 +418,7 @@ func (a *App) adminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { a.show(w, Page{}, 200) })
 	assets := http.FileServer(http.FS(web))
-	for _, file := range []string{"/web/styles.css", "/web/copy.js"} {
+	for _, file := range []string{"/web/styles.css", "/web/dashboard.js"} {
 		mux.Handle("GET "+file, assets)
 	}
 	mux.HandleFunc("POST /admin/invite", a.adminInvite)
@@ -363,12 +430,18 @@ func (a *App) adminHandler() http.Handler {
 			http.Error(w, "unknown admin host", 421)
 			return
 		}
+		if a.AdminToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Relay-Admin-Token")), []byte(a.AdminToken)) != 1 {
+			http.Error(w, "open the dashboard through its sign-in proxy", 403)
+			return
+		}
 		if r.Method == http.MethodPost && (r.URL.RawQuery != "" || r.Header.Get("Origin") != a.AdminOrigin) {
 			http.Error(w, "invalid admin request origin", 403)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		// Browsers send "Origin: null" on form posts from a no-referrer page, which the
+		// Origin check above would reject. same-origin keeps it and leaks nothing cross-site.
+		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		safe.ServeHTTP(w, r)
@@ -396,7 +469,15 @@ func (a *App) adminMac(w http.ResponseWriter, r *http.Request) {
 		a.show(w, Page{Error: "Invalid Mac pairing link."}, 400)
 		return
 	}
-	if len(a.Store.view().Macs) >= 20 {
+	// Check capacity before pairing spends the Mac's one-time code. Re-linking a
+	// Mac that is already linked replaces its pairing, so it never counts as new.
+	address, _, err := a.Mac.parseLink(r.PostForm.Get("link"))
+	if err != nil {
+		a.show(w, Page{Error: err.Error()}, 400)
+		return
+	}
+	if macs := a.Store.view().Macs; len(macs) >= 20 && !slices.ContainsFunc(slices.Collect(maps.Values(macs)),
+		func(mac Mac) bool { return mac.Address == address }) {
 		a.show(w, Page{Error: "This relay already has 20 Macs."}, 409)
 		return
 	}
@@ -404,13 +485,7 @@ func (a *App) adminMac(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	mac, err := a.Mac.pair(ctx, r.PostForm.Get("link"))
 	if err == nil {
-		err = a.Store.update(func(records Records) error {
-			if len(records.Macs) >= 20 {
-				return errors.New("this relay already has 20 Macs")
-			}
-			records.Macs[mac.ID] = mac
-			return nil
-		})
+		err = a.Store.linkMac(mac, 20)
 	}
 	if err != nil {
 		a.show(w, Page{Error: err.Error()}, 400)

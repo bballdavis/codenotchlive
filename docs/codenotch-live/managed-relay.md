@@ -1,0 +1,260 @@
+---
+title: Managed relay
+---
+
+Use the managed relay to reach Codenotch from outside your home network. The
+relay reaches your Mac over the LAN and gives your iPhone a single HTTPS
+origin. One small container serves both interfaces on separate ports.
+
+| Listener | Who uses it | Container port |
+| --- | --- | --- |
+| Device API | CodeNotchLive on an enrolled iPhone | `8080` |
+| Device dashboard | The relay operator, on the relay host's loopback address or through a sign-in proxy over HTTPS | `8081` |
+
+The dashboard lists paired phones and linked Macs with their last-used time
+in UTC. You can add a phone, link a Mac, revoke a phone, or unlink a Mac. Every
+phone paired to this relay can choose from its linked Macs. Use separate relay
+instances for separate groups of people or computers.
+
+The dashboard has no sign-in of its own. The relay refuses to start with a
+dashboard origin other than loopback unless that origin is HTTPS and
+`RELAY_ADMIN_TOKEN` is set. Your sign-in proxy adds that token to each
+dashboard request after the operator signs in.
+
+## Run locally
+
+Enable **Allow phones on this network** in **Codenotch → Settings → Phone**.
+The relay reads its settings from `relay/.env`, which Git ignores. Keep LAN
+addresses, Apple team IDs and tokens there, never in committed files. For
+Docker Desktop on the same Mac, copy the example from the repository root:
+
+```sh
+cp relay/.env.example relay/.env
+ipconfig getifaddr en0
+```
+
+Replace `192.168.1.50` in `relay/.env` with the printed address. Change `en0`
+if another network interface is active. Then start the relay:
+
+```sh
+docker compose -f relay/managed.compose.yml up --build -d
+```
+
+If the relay and Mac run on different hosts, use the relay host's private IP
+for its bind and origin. Set `RELAY_MAC_NETWORKS` to the Mac's private IPv4
+address with `/32`. For multiple Macs, enter a comma-separated list of
+private CIDRs. Reserve the addresses on your router so they remain stable.
+
+The dashboard opens at [127.0.0.1:8795](http://127.0.0.1:8795/) on the relay host
+by default. From another computer, forward the port over SSH with
+`ssh -L 8795:127.0.0.1:8795 <relay-host>` and open the same address. Local development mode accepts private HTTP from the Debug app,
+including Simulator. Keep it on a trusted network. Invite links, signed
+requests and usage responses can be read on an unencrypted HTTP connection.
+
+## Pair iPhone, then choose a Mac
+
+1. Open the dashboard and select **Add phone**. In CodeNotchLive, select
+   **Pair Device** and scan the dashboard QR code. In Simulator, copy the
+   link from the dashboard into the pairing sheet instead. The link can
+   enroll one installation within five minutes.
+2. On the Mac, open **Codenotch → Settings → Phone → Connect a Phone…** and
+   select **Copy Link**. Paste this fresh Codenotch link under **Macs** in the
+   dashboard and select **Link Mac**. Repeat this step for any other Macs.
+3. In CodeNotchLive, select the Mac. If the list was already open, pull to
+   refresh. Open **Settings → Choose a Mac** in the iPhone app to switch later.
+
+The Mac sees a Phone Link entry named **CodeNotchLive Relay**. Revoking a
+phone in the dashboard stops future readings for that installation. Unlinking
+a Mac removes it for every paired phone. The dashboard asks before either one.
+To revoke the relay itself, remove its entry from the Mac's Phone settings.
+CodeNotchLive then reports that the Mac declined the relay. To restore
+access, paste a fresh Codenotch link under **Macs** again. The relay replaces
+the pairing for that Mac address, so phones keep their selected Mac.
+
+If Codenotch has a [local relay](relay.md) linked, its pairing links point at
+that relay's address instead of the Mac. Include that address in
+`RELAY_MAC_NETWORKS`, or unlink the local relay before copying the link.
+
+## Expose the device API
+
+Switch off local development mode. Set the device origin to the public HTTPS
+hostname used in invitations, and configure the App Attest identity for your
+distributed iOS build. In the relay host's `relay/.env`:
+
+```sh
+RELAY_LOCAL_DEV=0
+RELAY_DEVICE_ORIGIN=https://rings.example.net
+RELAY_DEVICE_BIND=127.0.0.1
+RELAY_MAC_NETWORKS=192.168.1.50/32
+RELAY_APP_ATTEST_APP_ID=<Apple App ID prefix>.<bundle identifier>
+RELAY_APP_ATTEST_MIN_BUILD=1
+```
+
+Then run `docker compose -f relay/managed.compose.yml up --build -d`.
+
+Use the exact App ID prefix from the app's Apple Developer identifier and the
+bundle identifier from the signed build. `RELAY_APP_ATTEST_MIN_BUILD` is the
+oldest signed bundle build number the relay accepts. Raise it to retire
+older builds. Newer builds keep enrolling without a relay change. The app publisher provisions and distributes
+CodeNotchLive with App Attest. People running a relay use the publisher's App
+ID. They need neither an Apple Developer account nor APNs credentials.
+
+Terminate TLS at your internet-facing reverse proxy and forward only the
+five device routes to the device listener. This Caddy example assumes Caddy
+runs on the same host as the Compose ports. Keep the upstream on loopback or
+a private container network. Preserve request methods and paths because the
+iPhone signs them. Keep the Mac's Phone Link port and dashboard port off the
+public listener.
+
+```caddyfile
+rings.example.net {
+    tls {
+        protocols tls1.3
+        curves x25519mlkem768 x25519
+    }
+
+    @device path /v1/device/enroll /v1/device/sources /v1/device/source /v1/device/snapshot /v1/device/refresh
+    handle @device {
+        reverse_proxy 127.0.0.1:8794
+    }
+
+    handle {
+        respond 404
+    }
+}
+```
+
+### Traefik with Pocket ID or Authentik
+
+This file-provider example uses two hostnames on one Traefik entry point. It
+assumes Traefik and the relay share a Docker network, so drop the host port
+bindings from the Compose file. Only the five device routes reach the device
+listener, and they skip sign-in. The dashboard hostname reaches the admin
+listener only through your sign-in middleware. Set `RELAY_ADMIN_ORIGIN` to
+`https://relay-admin.example.net` for this layout. Generate a token with
+`openssl rand -hex 32`, set it as `RELAY_ADMIN_TOKEN`, and put the same value
+in the `relay-admin-token` middleware. Traefik adds it only after sign-in,
+so a container that reaches the admin listener directly is still refused.
+
+```yaml
+tls:
+  options:
+    codenotchlive-device:
+      minVersion: VersionTLS13
+      curvePreferences: [X25519MLKEM768, X25519]
+
+http:
+  routers:
+    codenotchlive-device:
+      rule: Host(`rings.example.net`) && PathRegexp(`^/v1/device/(enroll|sources|source|snapshot|refresh)$`)
+      entryPoints: [websecure]
+      service: codenotchlive-device
+      tls:
+        certResolver: letsencrypt
+        options: codenotchlive-device
+    codenotchlive-admin:
+      rule: Host(`relay-admin.example.net`)
+      entryPoints: [websecure]
+      middlewares: [authentik, relay-admin-token]
+      service: codenotchlive-admin
+      tls:
+        certResolver: letsencrypt
+    codenotchlive-admin-outpost:
+      rule: Host(`relay-admin.example.net`) && PathPrefix(`/outpost.goauthentik.io/`)
+      entryPoints: [websecure]
+      service: authentik-outpost
+      tls:
+        certResolver: letsencrypt
+
+  middlewares:
+    authentik:
+      forwardAuth:
+        address: http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
+        trustForwardHeader: true
+    relay-admin-token:
+      headers:
+        customRequestHeaders:
+          X-Relay-Admin-Token: "<value of RELAY_ADMIN_TOKEN>"
+
+  services:
+    codenotchlive-device:
+      loadBalancer:
+        servers: [{url: "http://relay:8080"}]
+    codenotchlive-admin:
+      loadBalancer:
+        servers: [{url: "http://relay:8081"}]
+    authentik-outpost:
+      loadBalancer:
+        servers: [{url: "http://authentik-server:9000/outpost.goauthentik.io"}]
+```
+
+The outpost router carries Authentik's sign-in callback for the dashboard
+hostname. Configure the Authentik proxy provider as forward auth for a single
+application with `https://relay-admin.example.net` as its external host. For
+Pocket ID, put OAuth2 Proxy or another forward-auth service in front of the
+dashboard and point the middleware at it. Traefik keeps the original Host
+header by default, which the dashboard requires. Keep the Docker network
+limited to Traefik and the relay. The device listener accepts only enrolled
+phones and new invites, and the admin listener requires the token. Traefik 3.8 accepts `X25519MLKEM768`. With only that group listed,
+it refuses clients that cannot negotiate the hybrid group.
+
+Keep the device hostname outside browser sign-in middleware. For dashboard
+access through a proxy, give it a separate hostname, set
+`RELAY_ADMIN_ORIGIN` to its exact HTTPS origin, and route to the admin
+listener only after authentication. Have the proxy add the
+`X-Relay-Admin-Token` header with the value of `RELAY_ADMIN_TOKEN`, and keep
+the original dashboard Host and Origin headers intact. Pocket ID can provide OIDC sign-in through OAuth2 Proxy.
+Authentik supports forward auth with an outpost. Apply the sign-in policy to
+the entire admin hostname and restrict it to your operators.
+[Pocket ID proxy services](https://pocket-id.org/docs/guides/proxy-services),
+[Authentik forward auth](https://docs.goauthentik.io/add-secure-apps/providers/proxy/forward_auth/)
+
+## What the security checks cover
+
+- An operator-created one-time invitation authorizes enrollment. For public
+  HTTPS enrollment, the relay verifies Apple App Attest against its pinned
+  Apple root, the configured app identity, the one-time code, and the
+  installation's request-signing public key. On iOS versions that include
+  distribution and build claims, the relay requires a TestFlight or App Store
+  build at or above `RELAY_APP_ATTEST_MIN_BUILD`. A failed attestation spends
+  the invitation. Previously enrolled Debug installations cannot
+  authenticate in HTTPS mode.
+  [Apple's server validation guide](https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server)
+- Later requests are signed with the installation's Ed25519 key, stored in
+  iOS Keychain. Each proof covers the method, path, timestamp, nonce, and
+  body. The relay checks freshness, rejects repeat nonces, and checks
+  revocation before serving readings. Each phone may send 64 signed requests
+  in three minutes and have one Mac request in progress. One installation
+  cannot crowd out the others or exhaust the Mac's Phone Link rate limit.
+- TLS 1.3 with X25519MLKEM768 adds hybrid post-quantum key exchange between
+  iPhone and TLS proxy. Apple's URLSession supports this from iOS 26 when
+  the other end supports it. The example keeps conventional X25519 as a
+  fallback. To require hybrid negotiation, remove `x25519` and test all
+  supported phones. The final TLS terminator controls the actual handshake.
+  [Caddy TLS settings](https://caddyserver.com/docs/caddyfile/directives/tls),
+  [Apple's TLS support](https://developer.apple.com/videos/play/wwdc2025/314/?time=900),
+  [RFC 10024](https://datatracker.ietf.org/doc/html/rfc10024)
+- Device request signatures use Ed25519, which is not post-quantum. The
+  phone's public key travels only at enrollment, inside the TLS connection,
+  and stays in the relay's data volume. Hybrid TLS keeps a recorded
+  enrollment from revealing it later. Revoke phones you no longer use.
+- The relay reaches the Mac with Phone Link v3. Requests carry HMAC-SHA256
+  signatures, and responses use AES-256-GCM with keys derived from the
+  pairing secret. These symmetric primitives do not depend on the key
+  exchange that hybrid TLS protects. Keep this hop on your LAN.
+- The relay itself is a trusted Phone Link client. It verifies and decrypts
+  the Mac response, removes the session and project lists, then returns the
+  usage snapshot to the phone. Provider login credentials stay on the Mac.
+  The relay data volume holds revocable Mac pairing secrets and device
+  metadata. Protect the volume and its backups. Serve the relay behind the
+  proxy on the same host or keep the proxy-to-relay connection private.
+
+Before forwarding internet traffic, validate a TestFlight build on a physical
+iPhone over cellular. Verify the public root and dashboard paths return 404,
+an unsigned device request returns 401, and a revoked phone can no longer
+refresh. On a machine with hybrid-capable OpenSSL, check the deployed TLS
+edge with `openssl s_client -connect rings.example.net:443 -servername rings.example.net -tls1_3 -groups X25519MLKEM768`.
+
+The managed relay feeds the same foreground and best-effort iOS refresh
+paths as direct pairing. See the [push roadmap](roadmap.md) for locked-phone
+delivery.

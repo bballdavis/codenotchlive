@@ -13,7 +13,8 @@ services:
       RELAY_MAC_NETWORKS: "${RELAY_MAC_NETWORKS:?Set the private Mac IP or subnet in CIDR notation}"
       RELAY_LOCAL_DEV: "${RELAY_LOCAL_DEV:-0}"
       RELAY_APP_ATTEST_APP_ID: "${RELAY_APP_ATTEST_APP_ID:-}"
-      RELAY_APP_ATTEST_BUILD: "${RELAY_APP_ATTEST_BUILD:-1}"
+      RELAY_APP_ATTEST_MIN_BUILD: "${RELAY_APP_ATTEST_MIN_BUILD:-1}"
+      RELAY_ADMIN_TOKEN: "${RELAY_ADMIN_TOKEN:-}"
     volumes:
       - state:/state
     read_only: true

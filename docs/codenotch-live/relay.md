@@ -7,6 +7,8 @@ you run. A direct pairing is still available. The container forwards Phone
 Link v3 requests to the Mac. The Mac keeps the pairing registry and provider
 credentials. The phone and Mac encrypt readings end to end, so the relay
 does not need a pairing secret, a database, or an Apple developer key.
+For internet access and a separate device dashboard, see the
+[Managed relay](managed-relay.md).
 
 ## Run on the same Mac
 
