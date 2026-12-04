@@ -135,7 +135,16 @@ func main() {
 			log.Fatal("local test mode requires a private HTTP device origin")
 		}
 	} else {
-		attest, err = newAppAttest(os.Getenv("RELAY_APP_ATTEST_APP_ID"), os.Getenv("RELAY_APP_ATTEST_MIN_BUILD"))
+		var development bool
+		switch os.Getenv("RELAY_APP_ATTEST_ALLOW_DEVELOPMENT") {
+		case "", "0":
+		case "1":
+			development = true
+			log.Print("device attestation also accepts development builds installed from Xcode")
+		default:
+			log.Fatal("RELAY_APP_ATTEST_ALLOW_DEVELOPMENT must be 0 or 1")
+		}
+		attest, err = newAppAttest(os.Getenv("RELAY_APP_ATTEST_APP_ID"), os.Getenv("RELAY_APP_ATTEST_MIN_BUILD"), development)
 		if err != nil {
 			log.Fatal("device attestation: ", err)
 		}
@@ -224,8 +233,9 @@ func (a *App) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.Attest != nil {
 		challenge := sha256.Sum256([]byte("codenotchlive/attest/v1\n" + input.Code + "\n" + base64.StdEncoding.EncodeToString(input.PublicKey)))
-		if !a.Attest.verify(input.AttestationKeyID, input.Attestation, challenge, now) {
+		if err := a.Attest.verify(input.AttestationKeyID, input.Attestation, challenge[:], now); err != nil {
 			// A failed attestation spends the invite: the phone asks for a fresh code.
+			log.Print("enrollment refused: ", err)
 			a.Store.dropInvite(input.Code)
 			http.Error(w, "this iPhone could not verify the app", 403)
 			return

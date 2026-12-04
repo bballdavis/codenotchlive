@@ -89,7 +89,7 @@ func TestRelayPairingAccessAndRevocation(t *testing.T) {
 	for range 60 {
 		send(device, enroll(randomToken(32)), 401)
 	}
-	attest, err := newAppAttest("ABCDEFGHIJ.com.example.app", "1")
+	attest, err := newAppAttest("ABCDEFGHIJ.com.example.app", "1", false)
 	if err != nil {
 		t.Fatal(err)
 	}

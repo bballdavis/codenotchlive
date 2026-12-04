@@ -95,7 +95,12 @@ Then run `docker compose -f relay/managed.compose.yml up --build -d`.
 Use the exact App ID prefix from the app's Apple Developer identifier and the
 bundle identifier from the signed build. `RELAY_APP_ATTEST_MIN_BUILD` is the
 oldest signed bundle build number the relay accepts. Raise it to retire
-older builds. Newer builds keep enrolling without a relay change. The app publisher provisions and distributes
+older builds. Newer builds keep enrolling without a relay change. Set
+`RELAY_APP_ATTEST_ALLOW_DEVELOPMENT=1` to also accept development builds that a
+developer on the same team installs from Xcode on iOS 27 and later. Earlier
+iOS versions don't say how a build was distributed, so there the relay checks
+only the app ID and the App Attest environment, and any production-environment
+build of the app enrolls whatever this setting says. The app publisher provisions and distributes
 CodeNotchLive with App Attest. People running a relay use the publisher's App
 ID. They need neither an Apple Developer account nor APNs credentials.
 
@@ -215,9 +220,10 @@ the entire admin hostname and restrict it to your operators.
   HTTPS enrollment, the relay verifies Apple App Attest against its pinned
   Apple root, the configured app identity, the one-time code, and the
   installation's request-signing public key. On iOS versions that include
-  distribution and build claims, the relay requires a TestFlight or App Store
-  build at or above `RELAY_APP_ATTEST_MIN_BUILD`. A failed attestation spends
-  the invitation. Previously enrolled Debug installations cannot
+  distribution and build claims (iOS 27 and later), the relay requires a
+  TestFlight or App Store build at or above `RELAY_APP_ATTEST_MIN_BUILD`, or
+  also an Xcode development build with `RELAY_APP_ATTEST_ALLOW_DEVELOPMENT=1`.
+  A failed attestation spends the invitation, and the relay logs why. Previously enrolled Debug installations cannot
   authenticate in HTTPS mode.
   [Apple's server validation guide](https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server)
 - Later requests are signed with the installation's Ed25519 key, stored in
