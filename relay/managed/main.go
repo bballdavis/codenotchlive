@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -41,17 +43,49 @@ var page = template.Must(template.New("admin.html").Funcs(template.FuncMap{
 }).ParseFS(web, "web/admin.html"))
 
 type App struct {
-	Store         *Store
-	Mac           MacClient
-	DeviceOrigin  string
-	AdminOrigin   string
-	AdminHost     string
-	AdminToken    string
-	Attest        *appAttest
+	Store        *Store
+	Mac          MacClient
+	DeviceOrigin string
+	AdminOrigin  string
+	AdminHost    string
+	AdminToken   string
+	Attest       *appAttest
+	// Live Activity pushes, configured in the dashboard. Nil in tests that
+	// don't exercise them.
+	Push *Pusher
+	// Suggested in the dashboard's push settings: the attested app's team and
+	// bundle identifier.
+	DefaultTeam, DefaultBundle string
+	// newAPNs builds the APNs client; tests point it at a local server.
+	newAPNs       func(PushSettings) (*APNs, error)
 	upstreamSlots chan struct{}
 	inviteLimit   minuteLimit
 	busyMu        sync.Mutex
 	busy          map[string]bool
+}
+
+func (a *App) makeAPNs(settings PushSettings) (*APNs, error) {
+	if a.newAPNs != nil {
+		return a.newAPNs(settings)
+	}
+	return newAPNs(settings)
+}
+
+// touchMac records that the relay read a Mac, for the dashboard's last-used
+// time. It writes at most once a minute.
+func (a *App) touchMac(mac Mac) {
+	if time.Since(mac.LastUsed) < time.Minute {
+		return
+	}
+	_ = a.Store.update(func(records *Records) error {
+		current, ok := records.Macs[mac.ID]
+		if !ok {
+			return errRemoved
+		}
+		current.LastUsed = time.Now()
+		records.Macs[mac.ID] = current
+		return nil
+	})
 }
 
 // claimUpstream allows one Mac request in flight per phone, so a single phone
@@ -172,6 +206,14 @@ func main() {
 	}
 	app := &App{Store: store, Mac: newMacClient(networks), DeviceOrigin: device.String(),
 		AdminOrigin: admin.String(), AdminHost: admin.Host, AdminToken: adminToken, Attest: attest, upstreamSlots: make(chan struct{}, 8)}
+	if team, bundle, ok := strings.Cut(os.Getenv("RELAY_APP_ATTEST_APP_ID"), "."); ok {
+		app.DefaultTeam, app.DefaultBundle = team, bundle
+	}
+	app.Push = newPusher(app)
+	go app.Push.run(context.Background())
+	if store.view().Push.active() {
+		log.Print("Live Activity push is on")
+	}
 
 	adminServer := newServer(":8081", app.adminHandler())
 	deviceServer := newServer(":8080", app.deviceHandler())
@@ -192,6 +234,8 @@ func (a *App) deviceHandler() http.Handler {
 	mux.HandleFunc("PUT /v1/device/source", a.authorized(a.selectSource))
 	mux.HandleFunc("GET /v1/device/snapshot", a.authorized(a.snapshot))
 	mux.HandleFunc("POST /v1/device/refresh", a.authorized(a.snapshot))
+	mux.HandleFunc("PUT /v1/device/activity", a.authorized(a.registerActivity))
+	mux.HandleFunc("DELETE /v1/device/activity", a.authorized(a.unregisterActivity))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -315,7 +359,10 @@ func (a *App) sources(w http.ResponseWriter, r *http.Request, phone Phone, _ []b
 	writeJSON(w, 200, struct {
 		Sources  []Source `json:"sources"`
 		Selected string   `json:"selectedId"`
-	}{sources, phone.MacID})
+		// Whether the relay pushes Live Activity updates. The phone reads it
+		// on every refresh to know how long its activity stays current.
+		Push bool `json:"push"`
+	}{sources, phone.MacID, records.Push.active()})
 }
 
 func (a *App) selectSource(w http.ResponseWriter, r *http.Request, phone Phone, body []byte) {
@@ -324,7 +371,7 @@ func (a *App) selectSource(w http.ResponseWriter, r *http.Request, phone Phone, 
 		http.Error(w, "invalid Mac", 400)
 		return
 	}
-	err := a.Store.update(func(records Records) error {
+	err := a.Store.update(func(records *Records) error {
 		current, ok := records.Phones[phone.ID]
 		if !ok {
 			return errRemoved
@@ -385,46 +432,121 @@ func (a *App) snapshot(w http.ResponseWriter, r *http.Request, phone Phone, body
 		http.Error(w, "device access changed", 401)
 		return
 	}
-	// The phone gets what it would get on the Mac's network: quotas, token
-	// history, project costs and live sessions. Only known top-level fields pass.
-	var snapshot map[string]json.RawMessage
-	var providers, sessions []map[string]json.RawMessage
-	if json.Unmarshal(data, &snapshot) != nil || len(snapshot["server"]) == 0 ||
-		json.Unmarshal(snapshot["providers"], &providers) != nil || providers == nil ||
-		(snapshot["sessions"] != nil && json.Unmarshal(snapshot["sessions"], &sessions) != nil) {
-		http.Error(w, "invalid usage snapshot", 502)
+	snapshot, err := parseSnapshot(data)
+	if err != nil {
+		http.Error(w, err.Error(), 502)
 		return
 	}
-	if sessions == nil {
-		sessions = []map[string]json.RawMessage{}
-	}
-	clean := map[string]any{
-		"server": snapshot["server"], "providers": providers, "sessions": sessions,
-	}
-	if settings := snapshot["ringSettings"]; settings != nil {
-		clean["ringSettings"] = settings
-	}
 	// Last-use metadata is useful for the dashboard, even without a snapshot cache.
-	if time.Since(mac.LastUsed) >= time.Minute {
-		_ = a.Store.update(func(records Records) error {
-			current, ok := records.Macs[mac.ID]
-			if !ok {
-				return errRemoved
-			}
-			current.LastUsed = time.Now()
-			records.Macs[mac.ID] = current
-			return nil
-		})
+	a.touchMac(mac)
+	writeJSON(w, 200, snapshot.phoneJSON())
+}
+
+// registerActivity stores where to push a phone's Live Activity. The relay
+// takes registrations while push is off too, so switching it on in the
+// dashboard reaches activities that are already running.
+func (a *App) registerActivity(w http.ResponseWriter, r *http.Request, phone Phone, body []byte) {
+	var input struct {
+		Token          string
+		Environment    string
+		Key            []byte
+		IslandTrailing string
+		PinnedID       *string
+		Background     string
+		StartedAt      int64
 	}
-	writeJSON(w, 200, clean)
+	now := time.Now()
+	err := decodeStrict(body, &input)
+	token, tokenOK := pushToken(input.Token)
+	started := time.Unix(input.StartedAt, 0)
+	pinned := ""
+	if input.PinnedID != nil {
+		pinned = *input.PinnedID
+	}
+	if err != nil || !tokenOK ||
+		(input.Environment != "sandbox" && input.Environment != "production") || len(input.Key) != 32 ||
+		(input.IslandTrailing != "secondRing" && input.IslandTrailing != "percentage") ||
+		(input.Background != "backdrop" && input.Background != "glass") ||
+		(input.PinnedID != nil && (pinned == "" || len(pinned) > 64 || !utf8.ValidString(pinned) ||
+			strings.IndexFunc(pinned, unicode.IsControl) >= 0)) ||
+		started.Before(now.Add(-activityLife)) || started.After(now.Add(time.Minute)) {
+		http.Error(w, "invalid Live Activity registration", 400)
+		return
+	}
+	activity := LiveActivity{Token: token, Environment: input.Environment, Key: input.Key,
+		IslandTrailing: input.IslandTrailing, PinnedID: pinned, Background: input.Background, StartedAt: started}
+	if err := a.Store.setActivity(phone.ID, activity); err != nil {
+		if errors.Is(err, errRemoved) {
+			http.Error(w, "device authentication required", 401)
+			return
+		}
+		http.Error(w, "could not register the Live Activity", 500)
+		return
+	}
+	push := a.Store.view().Push.active()
+	if push && a.Push != nil {
+		a.Push.wake(phone.ID)
+	}
+	writeJSON(w, 200, map[string]bool{"push": push})
+}
+
+// unregisterActivity forgets a phone's Live Activity. With a token in the
+// body, only that activity goes: the phone forgets an activity that ended
+// while it may already be registering the one that replaced it, and the two
+// requests can arrive in either order.
+func (a *App) unregisterActivity(w http.ResponseWriter, r *http.Request, phone Phone, body []byte) {
+	token := ""
+	if len(body) != 0 {
+		var input struct{ Token string }
+		var ok bool
+		err := decodeStrict(body, &input)
+		if token, ok = pushToken(input.Token); err != nil || !ok {
+			http.Error(w, "invalid Live Activity", 400)
+			return
+		}
+	}
+	if err := a.Store.clearActivity(phone.ID, token); err != nil {
+		http.Error(w, "could not forget the Live Activity", 500)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// decodeStrict reads one JSON value with no unknown fields and nothing after it.
+func decodeStrict(body []byte, v any) error {
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return errors.New("unexpected data after request")
+	}
+	return nil
+}
+
+// pushToken normalizes an APNs device token: hex, 16 to 100 bytes.
+func pushToken(token string) (string, bool) {
+	token = strings.ToLower(token)
+	raw, err := hex.DecodeString(token)
+	return token, err == nil && len(raw) >= 16 && len(raw) <= 100
 }
 
 type Page struct {
 	Phones []Phone
 	Macs   []Mac
+	Push   PushView
 	Error  string
 	Invite string
 	QR     template.URL
+}
+
+// PushView is what the dashboard shows of the push settings: never the key.
+type PushView struct {
+	Enabled, Active, HasKey bool
+	TeamID, KeyID, BundleID string
+	Checked                 time.Time
+	Live                    int // phones with a registered Live Activity
 }
 
 func (a *App) adminHandler() http.Handler {
@@ -440,6 +562,7 @@ func (a *App) adminHandler() http.Handler {
 	mux.HandleFunc("POST /admin/invite", a.adminInvite)
 	mux.HandleFunc("POST /admin/mac", a.adminMac)
 	mux.HandleFunc("POST /admin/revoke", a.adminRevoke)
+	mux.HandleFunc("POST /admin/push", a.adminPush)
 	safe := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.EqualFold(r.Host, a.AdminHost) {
@@ -546,7 +669,7 @@ func (a *App) adminRevoke(w http.ResponseWriter, r *http.Request) {
 		a.show(w, Page{Error: "Invalid revoke request."}, 400)
 		return
 	}
-	err := a.Store.update(func(records Records) error {
+	err := a.Store.update(func(records *Records) error {
 		id := r.PostForm.Get("id")
 		switch r.PostForm.Get("kind") {
 		case "phone":
@@ -571,10 +694,104 @@ func (a *App) adminRevoke(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+var errPushChanged = errors.New("push settings changed")
+
+// adminPush saves the APNs settings. Turning push on checks the key with
+// Apple first, so a mistake shows here rather than as silent phones.
+func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	err := r.ParseMultipartForm(32 << 10)
+	if errors.Is(err, http.ErrNotMultipart) {
+		err = r.ParseForm()
+	}
+	if err != nil {
+		a.show(w, Page{Error: "Invalid push settings."}, 400)
+		return
+	}
+	if r.PostForm.Get("action") == "remove" {
+		if err := a.Store.update(func(records *Records) error { records.Push = PushSettings{}; return nil }); err != nil {
+			a.show(w, Page{Error: "Could not remove the key."}, 500)
+			return
+		}
+		log.Print("Live Activity push is off and its key was removed")
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	before := a.Store.view().Push
+	next := before
+	next.Enabled = r.PostForm.Get("enabled") == "on"
+	next.TeamID = strings.ToUpper(strings.TrimSpace(r.PostForm.Get("team")))
+	next.KeyID = strings.ToUpper(strings.TrimSpace(r.PostForm.Get("keyId")))
+	next.BundleID = strings.TrimSpace(r.PostForm.Get("bundle"))
+	if file, _, err := r.FormFile("key"); err == nil {
+		data, err := io.ReadAll(io.LimitReader(file, 8<<10))
+		file.Close()
+		if err != nil {
+			a.show(w, Page{Error: "Could not read the key file."}, 400)
+			return
+		}
+		if len(bytes.TrimSpace(data)) > 0 {
+			if _, err := parseAPNsKey(data); err != nil {
+				a.show(w, Page{Error: err.Error()}, 400)
+				return
+			}
+			next.Key, next.Checked = data, time.Time{}
+		}
+	}
+	if next.Enabled {
+		client, err := a.makeAPNs(next)
+		if err == nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+			err = client.check(ctx)
+			cancel()
+		}
+		if err != nil {
+			a.show(w, Page{Error: err.Error() + "."}, 400)
+			return
+		}
+		next.Checked = time.Now()
+	}
+	// Apple's check takes a moment. Settings saved or removed in another
+	// window meanwhile win, rather than being quietly put back.
+	err = a.Store.update(func(records *Records) error {
+		if records.Push.Enabled != before.Enabled || records.Push.fingerprint() != before.fingerprint() {
+			return errPushChanged
+		}
+		records.Push = next
+		return nil
+	})
+	if errors.Is(err, errPushChanged) {
+		a.show(w, Page{Error: "The push settings changed in another window while Apple checked the key. Look them over and save again."}, 409)
+		return
+	}
+	if err != nil {
+		a.show(w, Page{Error: "Could not save the push settings."}, 500)
+		return
+	}
+	if next.Enabled {
+		log.Printf("Live Activity push is on for %s", next.BundleID)
+		if a.Push != nil {
+			a.Push.wake("")
+		}
+	} else {
+		log.Print("Live Activity push is off")
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
 func (a *App) show(w http.ResponseWriter, view Page, status int) {
 	records := a.Store.view()
+	push := records.Push
+	view.Push = PushView{Enabled: push.Enabled, Active: push.active(), HasKey: len(push.Key) > 0,
+		TeamID: push.TeamID, KeyID: push.KeyID, BundleID: push.BundleID, Checked: push.Checked}
+	if view.Push.TeamID == "" && view.Push.BundleID == "" {
+		view.Push.TeamID, view.Push.BundleID = a.DefaultTeam, a.DefaultBundle
+	}
 	for _, phone := range records.Phones {
 		view.Phones = append(view.Phones, phone)
+		if phone.Activity.registered() {
+			view.Push.Live++
+		}
 	}
 	for _, mac := range records.Macs {
 		view.Macs = append(view.Macs, mac)

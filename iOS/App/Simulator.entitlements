@@ -4,9 +4,12 @@
 <dict>
     <key>application-identifier</key>
     <string>SIMULATOR0.$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>aps-environment</key>
+    <string>development</string>
     <key>keychain-access-groups</key>
     <array>
         <string>SIMULATOR0.$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+        <string>$(CODENOTCH_KEYCHAIN_GROUP)</string>
     </array>
 </dict>
 </plist>

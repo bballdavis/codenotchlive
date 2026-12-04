@@ -102,10 +102,12 @@ iOS versions don't say how a build was distributed, so there the relay checks
 only the app ID and the App Attest environment, and any production-environment
 build of the app enrolls whatever this setting says. The app publisher provisions and distributes
 CodeNotchLive with App Attest. People running a relay use the publisher's App
-ID. They need neither an Apple Developer account nor APNs credentials.
+ID. They need no Apple Developer account. Pushing Live Activity updates is
+optional and needs the publisher's APNs key, as
+[Push Live Activity updates](#push-live-activity-updates) describes.
 
 Terminate TLS at your internet-facing reverse proxy and forward only the
-five device routes to the device listener. This Caddy example assumes Caddy
+six device routes to the device listener. This Caddy example assumes Caddy
 runs on the same host as the Compose ports. Keep the upstream on loopback or
 a private container network. Preserve request methods and paths because the
 iPhone signs them. Keep the Mac's Phone Link port and dashboard port off the
@@ -118,7 +120,7 @@ rings.example.net {
         curves x25519mlkem768 x25519
     }
 
-    @device path /v1/device/enroll /v1/device/sources /v1/device/source /v1/device/snapshot /v1/device/refresh
+    @device path /v1/device/enroll /v1/device/sources /v1/device/source /v1/device/snapshot /v1/device/refresh /v1/device/activity
     handle @device {
         reverse_proxy 127.0.0.1:8794
     }
@@ -133,7 +135,7 @@ rings.example.net {
 
 This file-provider example uses two hostnames on one Traefik entry point. It
 assumes Traefik and the relay share a Docker network, so drop the host port
-bindings from the Compose file. Only the five device routes reach the device
+bindings from the Compose file. Only the six device routes reach the device
 listener, and they skip sign-in. The dashboard hostname reaches the admin
 listener only through your sign-in middleware. Set `RELAY_ADMIN_ORIGIN` to
 `https://relay-admin.example.net` for this layout. Generate a token with
@@ -151,7 +153,7 @@ tls:
 http:
   routers:
     codenotchlive-device:
-      rule: Host(`rings.example.net`) && PathRegexp(`^/v1/device/(enroll|sources|source|snapshot|refresh)$`)
+      rule: Host(`rings.example.net`) && PathRegexp(`^/v1/device/(enroll|sources|source|snapshot|refresh|activity)$`)
       entryPoints: [websecure]
       service: codenotchlive-device
       tls:
@@ -214,6 +216,56 @@ the entire admin hostname and restrict it to your operators.
 [Pocket ID proxy services](https://pocket-id.org/docs/guides/proxy-services),
 [Authentik forward auth](https://docs.goauthentik.io/add-secure-apps/providers/proxy/forward_auth/)
 
+## Push Live Activity updates
+
+Without push, a phone's Live Activity changes only while CodeNotchLive is
+open, plus the occasional background refresh iOS allows. With push on, the
+relay reads each Mac that has a running Live Activity once a minute. It
+pushes the change to the phone through Apple Push Notification service
+(APNs), so the Dynamic Island and Lock Screen stay current while the phone
+is locked.
+
+Push is off until you turn it on in the dashboard's **Live Activity push**
+panel. You need the app publisher's APNs key:
+
+1. In the Apple Developer account, open **Certificates, Identifiers &
+   Profiles → Keys**. Add a key with **Apple Push Notifications service
+   (APNs)**, set to **Sandbox & Production**, and download its `.p8` file.
+   Apple offers it once. Note its Key ID.
+2. In the panel, enter the Team ID from **Membership details**, the Key ID
+   and the app's bundle identifier. When `RELAY_APP_ATTEST_APP_ID` is set,
+   the relay fills in the team and bundle for you.
+3. Choose the `.p8` file, turn on **Push updates** and select **Save**. The
+   relay sends Apple a push for a token that can't exist, in the sandbox and
+   in production. Apple answers `BadDeviceToken` only after it accepts the
+   key, team and topic, so the panel reports a wrong key before saving,
+   including one limited to a single environment. Without that answer from
+   both, push stays off.
+
+The phone registers its Live Activity's push token when it starts the
+activity and on each refresh. The relay keeps the registration with the
+phone, so revoking the phone forgets it. It sends Xcode builds' tokens to
+the APNs sandbox and other builds' tokens to production, and moves a token
+to the other environment if APNs refuses it. TestFlight is not required.
+When the activity ends, the phone asks the relay to forget that activity's
+token, so a newer activity's registration stays. If APNs refuses a push for
+another reason, the relay pauses that phone for five minutes.
+
+Each push carries the rings sealed with AES-256-GCM, under a key the phone
+generates for this relay pairing and keeps in its Keychain. The widget opens
+it on the phone. Apple sees when a push is delivered and roughly how large
+it is, but not the providers, readings or reset times inside. The relay
+pushes a change within about a minute. Changes go at high priority at most
+every five minutes, and at low priority in between. A push every ten minutes
+keeps an unchanged activity fresh. Each push keeps the activity current for
+15 minutes. If the Mac goes quiet, the activity goes stale.
+
+The dashboard never shows the key again. It stays in the relay's data volume
+with the Mac pairing secrets, and it can push to every app on the
+publisher's team, so protect the volume and its backups. **Remove key**
+turns push off and erases it. iOS still ends a Live Activity after about
+eight hours. Opening the app starts a new one.
+
 ## What the security checks cover
 
 - An operator-created one-time invitation authorizes enrollment. For public
@@ -263,5 +315,6 @@ refresh. On a machine with hybrid-capable OpenSSL, check the deployed TLS
 edge with `openssl s_client -connect rings.example.net:443 -servername rings.example.net -tls1_3 -groups X25519MLKEM768`.
 
 The managed relay feeds the same foreground and best-effort iOS refresh
-paths as direct pairing. See the [push roadmap](roadmap.md) for locked-phone
-delivery.
+paths as direct pairing. With push on, it also keeps running Live Activities
+current while the phone is locked. See
+[Push Live Activity updates](#push-live-activity-updates).

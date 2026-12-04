@@ -1,0 +1,80 @@
+{
+  "server": {"name": "Test Mac", "version": "3", "generatedAt": "2026-12-04T18:00:00Z", "demo": false},
+  "providers": [
+    {
+      "id": "claude", "displayName": "Claude", "fidelity": "official",
+      "status": {"kind": "ok", "since": "2026-12-04T17:00:00Z"},
+      "windows": [
+        {"id": "five", "label": "Current session", "usedFraction": 0.31, "remaining": null, "used": null,
+         "resetsAt": "2026-12-04T20:00:00Z", "summary": "31% used", "paceMarker": 0.4},
+        {"id": "week", "label": "All models", "usedFraction": 0.62, "remaining": null, "used": null,
+         "resetsAt": "2026-12-09T08:00:00Z", "group": "weekly"},
+        {"id": "fable", "label": "Fable", "usedFraction": 0.48, "remaining": null, "used": null,
+         "resetsAt": "2026-12-09T08:00:00Z"}
+      ],
+      "headlineId": "five", "block": null, "account": {"plan": "Max", "source": "oauth"},
+      "glyph": "claude", "fiveHourId": "five", "weeklyId": "week",
+      "tokenHistory": {"lifetime": 20160000000, "peak": 1800000000, "today": 19000000,
+                       "days": [{"date": "2026-12-03", "tokens": 428000000}, {"date": "2026-12-04", "tokens": 19000000}]},
+      "projects": {"period": "Today", "currency": "USD", "rows": [{"name": "Plinx", "percent": 100, "cost": 0.23}]},
+      "headlineReading": "31%", "headlinePace": 0.4, "weeklyPace": 0.5,
+      "customIcon": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    },
+    {
+      "id": "codex", "displayName": "Codex", "fidelity": "official",
+      "status": {"kind": "ok"},
+      "windows": [
+        {"id": "five", "label": "5-hour limit", "usedFraction": 0.2, "remaining": null, "used": null, "resetsAt": "2026-12-04T21:00:00Z"},
+        {"id": "week", "label": "Weekly limit", "usedFraction": 0.88, "remaining": null, "used": null, "resetsAt": "2026-12-07T00:00:00Z",
+         "bandOverride": "critical"},
+        {"id": "credits", "label": "Credits", "usedFraction": null, "remaining": 40, "used": 60, "resetsAt": null}
+      ],
+      "headlineId": "five", "block": null, "account": null,
+      "glyph": "openai", "fiveHourId": "five", "weeklyId": "week", "compactWeeklyId": "week"
+    },
+    {
+      "id": "gemini", "displayName": "Gemini", "fidelity": "estimated",
+      "status": {"kind": "ok"},
+      "windows": [
+        {"id": "daily", "label": "Daily requests", "usedFraction": 0.15, "remaining": null, "used": null, "resetsAt": "2026-12-05T08:00:00Z"},
+        {"id": "monthly", "label": "Monthly", "usedFraction": 0.05, "remaining": null, "used": null, "resetsAt": null}
+      ],
+      "headlineId": null, "block": null, "account": null, "glyph": "gemini"
+    },
+    {
+      "id": "copilot", "displayName": "Copilot", "fidelity": "official",
+      "status": {"kind": "error", "why": "signed out"},
+      "windows": [
+        {"id": "premium", "label": "Premium requests", "usedFraction": 0.95, "remaining": null, "used": null, "resetsAt": "2026-12-31T00:00:00Z"}
+      ],
+      "headlineId": "premium", "block": null, "account": null, "glyph": "copilot"
+    },
+    {
+      "id": "grok", "displayName": "Grok", "fidelity": "official",
+      "status": {"kind": "ok"},
+      "windows": [
+        {"id": "five", "label": "Session", "usedFraction": 1.12, "remaining": null, "used": null, "resetsAt": "2026-12-04T19:30:00Z"},
+        {"id": "week", "label": "Week", "usedFraction": 1.0, "remaining": null, "used": null, "resetsAt": "2026-12-08T00:00:00Z"}
+      ],
+      "headlineId": "five", "block": {"reason": "Weekly limit reached", "resetsAt": "2026-12-08T00:00:00Z"}, "account": null,
+      "glyph": "grok", "fiveHourId": "five", "weeklyId": "week", "weeklyExhausted": true
+    },
+    {
+      "id": "cursor", "displayName": "Cursor", "fidelity": "official",
+      "status": {"kind": "ok"},
+      "windows": [
+        {"id": "plan", "label": "Plan usage", "usedFraction": 0.33, "remaining": null, "used": null, "resetsAt": null}
+      ],
+      "headlineId": "plan", "block": null, "account": null, "glyph": "cursor"
+    }
+  ],
+  "sessions": [
+    {"id": "s1", "name": "Live Activity push", "detail": "Desktop · CodeNotchLive", "state": "busy",
+     "waitingFor": null, "since": "2026-12-04T17:55:00Z", "providerID": "claude"}
+  ],
+  "ringSettings": {
+    "showsRemaining": false, "showsReading": true, "showsWeeklyReading": false, "weeklyRing": "outside",
+    "weeklyRingDashed": true, "shutRingsWhenSpent": true, "watchLimit": 0.5, "criticalLimit": 0.7,
+    "colorTransitionStyle": "hardStep", "accentColor": 3581163, "surfaceStyle": "darkGlass", "resetTimeFormat": "remaining"
+  }
+}

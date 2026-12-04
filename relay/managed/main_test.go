@@ -141,7 +141,7 @@ func TestRelayPairingAccessAndRevocation(t *testing.T) {
 	}
 
 	mac := Mac{ID: randomToken(16), Name: "Test Mac"}
-	if err := store.update(func(r Records) error { r.Macs[mac.ID] = mac; return nil }); err != nil {
+	if err := store.update(func(r *Records) error { r.Macs[mac.ID] = mac; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	sign := func(method, path, body, nonce string) *http.Request {
@@ -275,7 +275,7 @@ func TestNonceLimitIsPerPhone(t *testing.T) {
 	}
 	now := time.Now()
 	busy, quiet := randomToken(16), randomToken(16)
-	if err := store.update(func(r Records) error {
+	if err := store.update(func(r *Records) error {
 		r.Phones[busy] = Phone{ID: busy, LastUsed: now}
 		r.Phones[quiet] = Phone{ID: quiet, LastUsed: now}
 		return nil

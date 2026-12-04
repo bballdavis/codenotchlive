@@ -21,6 +21,41 @@ type Phone struct {
 	AppID    string `json:",omitempty"`
 	MacID    string
 	LastUsed time.Time
+	// The phone's running Live Activity, if it registered one. Kept with the
+	// phone so revoking the phone forgets it too.
+	Activity LiveActivity `json:",omitzero"`
+}
+
+// LiveActivity is what the relay needs to push one phone's Live Activity:
+// where APNs delivers it, the key its widget opens the sealed rings with, and
+// the island settings that live on the phone.
+type LiveActivity struct {
+	Token          string // hex APNs push token for this activity
+	Environment    string // "sandbox" for Xcode builds, "production" otherwise
+	Key            []byte // AES-256 key the widget opens pushes with
+	IslandTrailing string
+	PinnedID       string `json:",omitempty"`
+	Background     string
+	StartedAt      time.Time
+}
+
+func (a LiveActivity) registered() bool { return a.Token != "" }
+
+// PushSettings holds the publisher's APNs credentials, set in the dashboard.
+// Push is off until the operator turns it on. The key never leaves the relay.
+type PushSettings struct {
+	Enabled  bool
+	TeamID   string
+	KeyID    string
+	BundleID string
+	Key      []byte    `json:",omitempty"` // the .p8 file, PKCS #8 PEM
+	Checked  time.Time `json:",omitzero"`  // when Apple last accepted the key
+}
+
+// active reports whether the relay should push: switched on, with a full set
+// of credentials.
+func (p PushSettings) active() bool {
+	return p.Enabled && p.TeamID != "" && p.KeyID != "" && p.BundleID != "" && len(p.Key) > 0
 }
 
 type Mac struct {
@@ -35,6 +70,7 @@ type Mac struct {
 type Records struct {
 	Phones map[string]Phone
 	Macs   map[string]Mac
+	Push   PushSettings `json:",omitzero"`
 }
 
 type Store struct {
@@ -102,25 +138,29 @@ func (s *Store) save(records Records) error {
 	return nil
 }
 
-func (s *Store) update(change func(Records) error) error {
+func (s *Store) update(change func(*Records) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.updateLocked(change)
 }
 
-func (s *Store) updateLocked(change func(Records) error) error {
-	records := Records{Phones: maps.Clone(s.records.Phones), Macs: maps.Clone(s.records.Macs)}
-	if err := change(records); err != nil {
+func (s *Store) updateLocked(change func(*Records) error) error {
+	records := s.cloneLocked()
+	if err := change(&records); err != nil {
 		return err
 	}
 	return s.save(records)
+}
+
+func (s *Store) cloneLocked() Records {
+	return Records{Phones: maps.Clone(s.records.Phones), Macs: maps.Clone(s.records.Macs), Push: s.records.Push}
 }
 
 // linkMac stores a newly paired Mac. Linking a Mac at an address that is already
 // linked replaces its pairing secret but keeps its ID, so phones that chose it
 // keep working after the Mac's Phone settings drop and re-add the relay.
 func (s *Store) linkMac(mac Mac, max int) error {
-	return s.update(func(records Records) error {
+	return s.update(func(records *Records) error {
 		for id, existing := range records.Macs {
 			if existing.Address == mac.Address {
 				mac.ID, mac.LastUsed = id, existing.LastUsed
@@ -139,7 +179,47 @@ func (s *Store) linkMac(mac Mac, max int) error {
 func (s *Store) view() Records {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Records{Phones: maps.Clone(s.records.Phones), Macs: maps.Clone(s.records.Macs)}
+	return s.cloneLocked()
+}
+
+// setActivity records the Live Activity a phone is running.
+func (s *Store) setActivity(phoneID string, activity LiveActivity) error {
+	return s.update(func(r *Records) error {
+		phone, ok := r.Phones[phoneID]
+		if !ok {
+			return errRemoved
+		}
+		phone.Activity = activity
+		r.Phones[phoneID] = phone
+		return nil
+	})
+}
+
+// clearActivity forgets a phone's Live Activity. With a token, only that
+// registration goes, so a late APNs answer can't drop a newer one.
+func (s *Store) clearActivity(phoneID, token string) error {
+	return s.update(func(r *Records) error {
+		phone, ok := r.Phones[phoneID]
+		if !ok || !phone.Activity.registered() || (token != "" && phone.Activity.Token != token) {
+			return nil
+		}
+		phone.Activity = LiveActivity{}
+		r.Phones[phoneID] = phone
+		return nil
+	})
+}
+
+// setEnvironment moves a registration to the APNs environment that accepted it.
+func (s *Store) setEnvironment(phoneID, token, environment string) error {
+	return s.update(func(r *Records) error {
+		phone, ok := r.Phones[phoneID]
+		if !ok || phone.Activity.Token != token {
+			return nil
+		}
+		phone.Activity.Environment = environment
+		r.Phones[phoneID] = phone
+		return nil
+	})
 }
 
 func (s *Store) invite(now time.Time) (string, error) {
@@ -186,7 +266,7 @@ func (s *Store) enroll(code string, phone Phone, now time.Time) error {
 			return errors.New("device key already enrolled")
 		}
 	}
-	if err := s.updateLocked(func(r Records) error {
+	if err := s.updateLocked(func(r *Records) error {
 		r.Phones[phone.ID] = phone
 		return nil
 	}); err != nil {
@@ -223,7 +303,7 @@ func (s *Store) recordRequest(id, nonce string, now time.Time) (Phone, bool) {
 	if now.Sub(phone.LastUsed) >= time.Minute {
 		phone.LastUsed = now
 		// Refreshing the display timestamp is auxiliary to authorizing the read.
-		_ = s.updateLocked(func(r Records) error { r.Phones[id] = phone; return nil })
+		_ = s.updateLocked(func(r *Records) error { r.Phones[id] = phone; return nil })
 	}
 	return phone, true
 }

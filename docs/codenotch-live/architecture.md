@@ -82,4 +82,17 @@ schedules any background fetches. The widget renders its provided content
 and local timer. It cannot open a network connection. A successful snapshot
 advances the stale date. iOS controls the lifetime of a Live Activity.
 
+Through a [managed relay](managed-relay.md#push-live-activity-updates) with
+push on, the relay also updates the activity while the app is suspended. The
+app starts the activity with an ActivityKit push token and registers it
+with the relay. The registration carries the island settings and a
+per-pairing AES-256 key from the Keychain group the app shares with its
+widget. The relay reads the Mac once a minute and trims the snapshot to the
+windows the activity draws. It seals that snapshot with the key and pushes
+`{"sealed": …}` as the activity's content state. When the widget decodes the
+content state, it opens the seal and builds the state with the same
+`activityContent` the app uses. Ring selection stays in one place, and APNs
+carries only ciphertext. Pushes keep the activity current for 15 minutes,
+and app refreshes on a pushing relay use the same window.
+
 [Apple’s Live Activity update model](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)

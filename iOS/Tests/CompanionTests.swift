@@ -1,8 +1,110 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import CodeNotchLive
 
 final class CompanionTests: XCTestCase {
+    override func tearDown() {
+        ActivitySeal.keyProvider = { ActivityKey.load() }
+        super.tearDown()
+    }
+
+    // MARK: Sealed relay pushes
+
+    private struct SealVectors: Decodable {
+        struct Case: Decodable {
+            let name: String
+            let islandTrailing: String
+            let pinnedId: String?
+            let background: String
+            let sealed: String
+        }
+        let key: String
+        let cases: [Case]
+    }
+
+    /// Written by the relay's Go tests (`TestSealVectors`), so these check the
+    /// two sides of the seal against each other.
+    private static let relayTestdata = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("relay/managed/testdata")
+
+    private func sealVectors() throws -> SealVectors {
+        try JSONDecoder().decode(SealVectors.self, from: Data(contentsOf: Self.relayTestdata
+            .appendingPathComponent("activity-seal-vectors.json")))
+    }
+
+    private func pushedState(_ sealed: String) throws -> RingActivity.ContentState {
+        try JSONDecoder().decode(RingActivity.ContentState.self, from: Data(#"{"sealed":"\#(sealed)"}"#.utf8))
+    }
+
+    func testSealedRelayPushBuildsTheSameActivityAsTheFullSnapshot() throws {
+        let vectors = try sealVectors()
+        let full = try JSONDecoder().decode(UsageSnapshot.self, from: Data(contentsOf: Self.relayTestdata
+            .appendingPathComponent("activity-snapshot.json")))
+        let key = SymmetricKey(data: try XCTUnwrap(Data(base64Encoded: vectors.key)))
+        ActivitySeal.keyProvider = { key }
+        XCTAssertEqual(vectors.cases.count, 2)
+        for vector in vectors.cases {
+            let pushed = try pushedState(vector.sealed)
+            // The relay trims the snapshot to what the activity draws; the
+            // activity must come out exactly as the full snapshot makes it.
+            let expected = full.activityContent(
+                islandTrailing: try XCTUnwrap(IslandTrailing(rawValue: vector.islandTrailing)),
+                pinnedID: vector.pinnedId,
+                background: try XCTUnwrap(LiveBackground(rawValue: vector.background)))
+            XCTAssertEqual(pushed, expected, vector.name)
+            XCTAssertEqual(pushed.rings.count, 5, vector.name)
+            XCTAssertEqual(pushed.remainingCount, 1, vector.name)
+        }
+        let defaults = try pushedState(vectors.cases[0].sealed)
+        XCTAssertEqual(defaults.compact?.id, "grok")
+        XCTAssertEqual(defaults.secondary?.id, "codex")
+        XCTAssertEqual(defaults.surface, .backdrop)
+        let pinned = try pushedState(vectors.cases[1].sealed)
+        XCTAssertEqual(pinned.compact?.id, "codex")
+        XCTAssertNil(pinned.secondary)
+        XCTAssertEqual(pinned.surface, .glass)
+    }
+
+    func testSealedPushNeedsThisPhonesKey() throws {
+        let sealed = try sealVectors().cases[0].sealed
+        ActivitySeal.keyProvider = { SymmetricKey(size: .bits256) }
+        XCTAssertThrowsError(try pushedState(sealed))
+        ActivitySeal.keyProvider = { nil }
+        XCTAssertThrowsError(try pushedState(sealed))
+        var tampered = try XCTUnwrap(Data(base64Encoded: sealed))
+        tampered[tampered.count - 1] ^= 1
+        let key = SymmetricKey(data: try XCTUnwrap(Data(base64Encoded: try sealVectors().key)))
+        XCTAssertThrowsError(try ActivitySeal.open(tampered, key: key))
+    }
+
+    func testSealedPushDoesNotDependOnTheDecodersDataStrategy() throws {
+        let vectors = try sealVectors()
+        let key = SymmetricKey(data: try XCTUnwrap(Data(base64Encoded: vectors.key)))
+        ActivitySeal.keyProvider = { key }
+        let decoder = JSONDecoder()
+        decoder.dataDecodingStrategy = .deferredToData
+        let json = Data(#"{"sealed":"\#(vectors.cases[0].sealed)"}"#.utf8)
+        XCTAssertEqual(try decoder.decode(RingActivity.ContentState.self, from: json),
+                       try pushedState(vectors.cases[0].sealed))
+        XCTAssertThrowsError(try pushedState("not base64!"))
+    }
+
+    func testActivityRegistrationMatchesTheRelay() throws {
+        let registration = ActivityRegistration(token: "ab", environment: "sandbox", key: Data(repeating: 1, count: 32),
+                                                islandTrailing: "secondRing", pinnedId: nil, background: "backdrop",
+                                                startedAt: 1)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(registration)) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["token", "environment", "key", "islandTrailing", "background", "startedAt"])
+        XCTAssertEqual(object["key"] as? String, Data(repeating: 1, count: 32).base64EncodedString())
+        let older = try JSONDecoder().decode(RelaySources.self, from: Data(#"{"sources":[],"selectedId":""}"#.utf8))
+        XCTAssertNil(older.push)
+        let current = try JSONDecoder().decode(RelaySources.self,
+                                               from: Data(#"{"sources":[],"selectedId":"","push":true}"#.utf8))
+        XCTAssertEqual(current.push, true)
+    }
+
     func testCompactUsesOriginalWeeklyWindowWhenMacSwapsHeadline() throws {
         let codex = UsageSnapshot.Provider(
             id: "codex", displayName: "Codex", fidelity: "official", status: .init(kind: "ok"),

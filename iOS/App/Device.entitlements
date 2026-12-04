@@ -4,5 +4,17 @@
 <dict>
     <key>com.apple.developer.devicecheck.appattest-environment</key>
     <string>production</string>
+    <!-- Live Activity push tokens. Exporting for TestFlight or the App Store
+         switches this to production. -->
+    <key>aps-environment</key>
+    <string>development</string>
+    <!-- The app's own group stays first, so it remains the default for the
+         pairing secret. The shared group holds only the Live Activity key,
+         which the widget reads to open sealed relay pushes. -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+        <string>$(CODENOTCH_KEYCHAIN_GROUP)</string>
+    </array>
 </dict>
 </plist>

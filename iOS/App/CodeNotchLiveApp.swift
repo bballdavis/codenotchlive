@@ -53,12 +53,18 @@ final class UsageModel {
     /// Bumped when something outside the dashboard — the Live Activity — asks
     /// to see a provider, so the card opens even if it had been put away.
     private(set) var detailsRequest = 0
+    /// The relay pushes Live Activity updates while the phone is locked.
+    private(set) var relayPushes = false
+    /// Activities whose push token the relay accepted since launch, as "id:token".
+    private var registered: Set<String> = []
+    private var activityTasks: [String: [Task<Void, Never>]] = [:]
 
     init() {
         if let connection {
             snapshot = cache.read(deviceID: connection.cacheID)
             liveID = Activity<RingActivity>.activities.first?.id
         }
+        Activity<RingActivity>.activities.forEach(watch)
     }
 
     var canStart: Bool { !(snapshot?.providers.isEmpty ?? true) }
@@ -94,6 +100,8 @@ final class UsageModel {
             }
             try paired.save()
             await end()
+            // Each relay pairing seals its pushes with a new key.
+            ActivityKey.remove()
             connection = paired
             cache.clear()
             relaySources = []
@@ -151,6 +159,7 @@ final class UsageModel {
             if paired.relayOrigin != nil {
                 let list = try await relay.sources(paired)
                 relaySources = list.sources
+                relayPushes = list.push ?? false
                 let sourceID = list.selectedId.isEmpty ? nil : list.selectedId
                 if sourceID != paired.relaySourceID {
                     current.relaySourceID = sourceID
@@ -164,6 +173,7 @@ final class UsageModel {
                 guard sourceID != nil else { message = nil; return }
                 result = try await relay.snapshot(current, refreshProviders: refreshProviders)
             } else {
+                relayPushes = false
                 result = try await client.snapshot(paired, refreshProviders: refreshProviders)
             }
             guard connection?.cacheID == current.cacheID, !isDemo else { return }
@@ -171,6 +181,7 @@ final class UsageModel {
             await show(result)
             message = nil
             refreshFailed = false
+            await registerActivities()
         } catch {
             if !Task.isCancelled {
                 message = error.localizedDescription
@@ -210,13 +221,18 @@ final class UsageModel {
         }
     }
 
-    /// Redraws a running Live Activity after an island setting changes.
+    /// Redraws a running Live Activity after an island setting changes, and
+    /// tells the relay, which builds the pushed activity with the same settings.
     func islandChanged() async {
         if let snapshot { await show(snapshot) }
+        registered.removeAll()
+        await registerActivities()
     }
 
     func demo() async {
         guard !isBusy else { return }
+        // Demo rings would be overwritten by the relay's real ones.
+        await unregisterActivity()
         isDemo = true
         message = nil
         refreshFailed = false
@@ -226,8 +242,12 @@ final class UsageModel {
 
     func disconnect() async {
         guard !isBusy else { return }
+        // End the activity while this pairing's key can still open what the
+        // relay pushed to it, and keep the key while the pairing stays.
+        await end()
         do {
             try PhoneConnection.remove()
+            ActivityKey.remove()
             connection = nil
             relaySources = []
             cache.clear()
@@ -237,7 +257,6 @@ final class UsageModel {
             message = nil
             refreshFailed = false
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
-            await end()
         } catch {
             message = error.localizedDescription
         }
@@ -253,26 +272,115 @@ final class UsageModel {
             message = "Enable Live Activities for CodeNotchLive in Settings."
             return
         }
+        let initial = content(snapshot.activityContent(islandTrailing: .stored, pinnedID: IslandProvider.stored,
+                                                       background: .stored))
         do {
-            let activity = try Activity.request(attributes: RingActivity(),
-                                                content: content(snapshot.activityContent(islandTrailing: .stored,
-                                                                                     pinnedID: IslandProvider.stored,
-                                                                                     background: .stored)))
+            // A relay can push to the activity once it has its token. Ask for
+            // one on any relay pairing: the relay may turn push on later.
+            let activity: Activity<RingActivity>
+            if connection?.relayOrigin != nil, !isDemo,
+               let pushed = try? Activity.request(attributes: RingActivity(), content: initial, pushType: .token) {
+                activity = pushed
+            } else {
+                activity = try Activity.request(attributes: RingActivity(), content: initial)
+            }
             liveID = activity.id
+            ActivityStarts.record(activity.id)
+            watch(activity)
+            if let token = activity.pushToken { await register(activity, token: token) }
         } catch {
             message = "Couldn’t start the Live Activity. \(error.localizedDescription)"
         }
     }
 
     private func end() async {
+        await unregisterActivity()
         for activity in Activity<RingActivity>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
         liveID = nil
     }
 
+    /// While the relay pushes, a reading stays current as long as a push keeps
+    /// it; otherwise only as long as the app's own refreshes do.
     private func content(_ state: RingActivity.ContentState) -> ActivityContent<RingActivity.ContentState> {
-        ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(180))
+        let fresh: TimeInterval = relayPushes && !registered.isEmpty ? 15 * 60 : 180
+        return ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(fresh))
+    }
+
+    // MARK: Relay push
+
+    /// Follows an activity's push token, which iOS may change at any time and
+    /// hands over with a little background time, and forgets the activity when
+    /// it ends.
+    private func watch(_ activity: Activity<RingActivity>) {
+        guard activityTasks[activity.id] == nil else { return }
+        let tokens = Task { [weak self] in
+            for await token in activity.pushTokenUpdates {
+                await self?.register(activity, token: token)
+            }
+        }
+        let states = Task { [weak self] in
+            for await state in activity.activityStateUpdates where state == .ended || state == .dismissed {
+                tokens.cancel()
+                await self?.forget(activity)
+                return
+            }
+        }
+        activityTasks[activity.id] = [tokens, states]
+    }
+
+    private func forget(_ activity: Activity<RingActivity>) async {
+        activityTasks[activity.id]?.forEach { $0.cancel() }
+        activityTasks[activity.id] = nil
+        let prefix = activity.id + ":"
+        let token = registered.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+            ?? activity.pushToken?.hexString
+        registered = registered.filter { !$0.hasPrefix(prefix) }
+        // Name the token: a newer activity may be registering as this one ends,
+        // and the relay may get the two requests in either order.
+        if let token {
+            await unregisterActivity(token: token)
+        } else if Activity<RingActivity>.activities.allSatisfy({ $0.id == activity.id }) {
+            await unregisterActivity()
+        }
+    }
+
+    /// Hands running activities' tokens to the relay, once per token and launch.
+    private func registerActivities() async {
+        for activity in Activity<RingActivity>.activities {
+            watch(activity)
+            if let token = activity.pushToken { await register(activity, token: token) }
+        }
+    }
+
+    private func register(_ activity: Activity<RingActivity>, token: Data) async {
+        guard let connection, connection.relayOrigin != nil, !isDemo,
+              activity.activityState == .active || activity.activityState == .stale else { return }
+        let mark = "\(activity.id):\(token.hexString)"
+        guard !registered.contains(mark) else { return }
+        do {
+            let key = try ActivityKey.loadOrCreate()
+            let registration = ActivityRegistration(
+                token: token.hexString, environment: ActivityRegistration.environment,
+                key: key.withUnsafeBytes { Data($0) }, islandTrailing: IslandTrailing.stored.rawValue,
+                pinnedId: IslandProvider.stored, background: LiveBackground.stored.rawValue,
+                startedAt: Int(ActivityStarts.date(activity.id).timeIntervalSince1970))
+            relayPushes = try await relay.registerActivity(registration, connection: connection)
+            registered = registered.filter { !$0.hasPrefix(activity.id + ":") }
+            registered.insert(mark)
+        } catch {
+            // A relay from before push, or no network: the app's own refreshes
+            // still keep the activity current, and the next one tries again.
+        }
+    }
+
+    /// Forgets the phone's registration on the relay: any activity's, or with
+    /// a token, only that one's.
+    private func unregisterActivity(token: String? = nil) async {
+        if token == nil { registered.removeAll() }
+        guard let connection, connection.relayOrigin != nil else { return }
+        try? await relay.unregisterActivity(connection, token: token)
     }
 
     func scheduleRefresh() {
@@ -280,6 +388,24 @@ final class UsageModel {
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
         request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
         try? BGTaskScheduler.shared.submit(request)
+    }
+}
+
+/// When each Live Activity started. ActivityKit doesn't say, and the relay
+/// stops pushing once iOS would have ended the activity.
+private enum ActivityStarts {
+    private static let key = "activityStarts"
+
+    static func record(_ id: String) { _ = date(id) }
+
+    static func date(_ id: String) -> Date {
+        var starts = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+        if let start = starts[id] { return Date(timeIntervalSince1970: start) }
+        let running = Set(Activity<RingActivity>.activities.map(\.id))
+        starts = starts.filter { running.contains($0.key) }
+        starts[id] = Date.now.timeIntervalSince1970
+        UserDefaults.standard.set(starts, forKey: key)
+        return .now
     }
 }
 

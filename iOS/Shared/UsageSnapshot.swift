@@ -188,3 +188,46 @@ struct RingActivity: ActivityAttributes {
         return parts.url
     }
 }
+
+/// The app updates its Live Activity with the plain state. A managed relay
+/// pushes `{"sealed": …}` instead: the snapshot, encrypted for this phone.
+/// Decoding opens it and builds the state here, in the widget, so ring
+/// selection stays in `activityContent` and APNs never sees the rings.
+/// In an extension so the memberwise initializer stays.
+extension RingActivity.ContentState {
+    private enum CodingKeys: String, CodingKey {
+        case rings, compact, remainingCount, settings, updatedAt, secondary, background, sealed
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Base64 text, read as such rather than through the decoder's data
+        // strategy, which ActivityKit doesn't promise.
+        if let sealed = try container.decodeIfPresent(String.self, forKey: .sealed) {
+            guard let data = Data(base64Encoded: sealed) else {
+                throw DecodingError.dataCorruptedError(forKey: .sealed, in: container,
+                                                       debugDescription: "The sealed state isn't base64.")
+            }
+            self = try ActivitySeal.open(data).state
+            return
+        }
+        self.init(rings: try container.decode([RingReading].self, forKey: .rings),
+                  compact: try container.decodeIfPresent(RingReading.self, forKey: .compact),
+                  remainingCount: try container.decode(Int.self, forKey: .remainingCount),
+                  settings: try container.decode(PhoneLinkRingSettings.self, forKey: .settings),
+                  updatedAt: try container.decode(Date.self, forKey: .updatedAt),
+                  secondary: try container.decodeIfPresent(RingReading.self, forKey: .secondary),
+                  background: try container.decodeIfPresent(LiveBackground.self, forKey: .background))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(rings, forKey: .rings)
+        try container.encodeIfPresent(compact, forKey: .compact)
+        try container.encode(remainingCount, forKey: .remainingCount)
+        try container.encode(settings, forKey: .settings)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(secondary, forKey: .secondary)
+        try container.encodeIfPresent(background, forKey: .background)
+    }
+}

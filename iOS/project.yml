@@ -5,6 +5,10 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    # The Keychain group the app and the Live Activity share for the key that
+    # opens sealed relay pushes. Simulator builds sign with a fixed prefix.
+    CODENOTCH_KEYCHAIN_GROUP: $(AppIdentifierPrefix)com.bballdavis.codenotchlive.shared
+    "CODENOTCH_KEYCHAIN_GROUP[sdk=iphonesimulator*]": SIMULATOR0.com.bballdavis.codenotchlive.shared
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
@@ -65,7 +69,8 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - Widget
+      - path: Widget
+        excludes: ["Simulator.entitlements", "Device.entitlements"]
       - Shared
       - *ringSettings
       - *snapshot
@@ -93,6 +98,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive.activity
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Widget/Simulator.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Widget/Device.entitlements
         INFOPLIST_FILE: Widget/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES

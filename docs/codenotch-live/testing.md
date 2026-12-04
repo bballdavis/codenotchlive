@@ -58,6 +58,11 @@ still works after unlinking the relay and generating a fresh QR code.
 | Reopen the iPhone app / wake the Mac | The next successful fetch clears the stale indication for fresh provider readings. |
 | Remove the pairing on the Mac | The old phone credential can no longer fetch; the user can pair again with a fresh QR code. |
 | Kill and relaunch the app while offline | The last verified reading for the current pairing is still available. |
+| Managed relay with push on: start the activity, lock the phone, change usage on the Mac | The Island and Lock Screen update within about two minutes. The relay log shows no APNs errors. |
+| Same, then kill the app | Updates continue. |
+| End the activity in the app, or revoke the phone in the dashboard | The relay stops pushing to it. |
+| End the activity and start a new one straight away, then lock the phone | The new activity keeps updating. |
+| Sleep the Mac while pushing | The activity marks itself stale about 15 minutes after the last push. |
 
 Complete a physical-device pass before distributing. Check the camera QR
 flow, the local-network permission, lock and unlock behavior, and actual

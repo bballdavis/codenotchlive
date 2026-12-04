@@ -26,19 +26,21 @@ Review the first upstream merge against the same device checklist. A Mac
 release can change provider definitions, headline choices, or the pairing
 schema independently of the iPhone build.
 
-## Optional encrypted push delivery
+## Encrypted push delivery
 
-Keep the self-hosted connection as the default. Prototype a compact,
-authenticated encrypted payload for ring values and reset times. The paired
-bridge and iPhone own the content key. The relay and APNs can see delivery
-metadata such as destination and timing. First prove the widget extension
-can decrypt and render while the iPhone is locked and the app is suspended.
+The managed relay pushes Live Activity updates when its operator turns push
+on and supplies the publisher's APNs key. See
+[Push Live Activity updates](managed-relay.md#push-live-activity-updates).
+The iPhone registers each activity's token with a per-pairing content key.
+The relay builds and seals a trimmed snapshot, and the widget opens it while
+the phone is locked. APNs sees only delivery metadata. The relay rations
+high-priority pushes, drops registrations that APNs refuses or that outlive
+iOS's eight-hour limit, and forgets them when a phone is revoked.
 
-If the prototype passes, use a relay that keeps the app-specific APNs key on
-infrastructure controlled by the publisher. Bind each sender to an
-iPhone-registered active destination. Have the relay construct the quiet
-ActivityKit update itself. Reject expired or replayed submissions, combine
-queued updates, enforce per-pair and service-wide rate limits, and support
-revocation. Retain routing state and queued ciphertext only as long as
-delivery requires. The phone continues to read detailed usage directly from
-the user’s bridge.
+Next:
+
+- Restart the activity with a push-to-start token (iOS 17.2 and later) after
+  iOS ends it. Never restart one the person dismissed.
+- Have the Mac seal the payload with a key the relay never holds, so the
+  relay forwards ciphertext as well. Today the relay is a trusted Phone Link
+  client and reads the snapshot anyway.

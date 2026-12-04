@@ -58,7 +58,7 @@
         {{range .Phones}}
         <li>
           <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
-          <div class="record-name"><strong>{{.Name}}</strong><small>iPhone</small></div>
+          <div class="record-name"><strong>{{.Name}}</strong><small>iPhone{{if .Activity.Token}} · Live Activity{{end}}</small></div>
           <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
           <form method="post" action="/admin/revoke" data-confirm="Revoke {{.Name}}? It will need a new pairing code to connect again.">
             <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
@@ -125,6 +125,50 @@
     </p>
     {{end}}
   </section>
+
+  <section class="panel" aria-labelledby="push">
+    <div class="panel-head">
+      <h2 id="push">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
+        Live Activity push
+      </h2>
+      <button type="button" class="info" data-dialog="push-help" aria-haspopup="dialog" aria-controls="push-help"
+              aria-label="How to set up push" title="How to set up push">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+      </button>
+      <span class="badge{{if .Push.Active}} on{{end}}">{{if .Push.Active}}On{{else}}Off{{end}}</span>
+    </div>
+
+    <p class="panel-note">
+      {{- if .Push.Active}}The relay reads each Mac once a minute and pushes changes to running Live Activities, sealed so only the phone can read them.
+      {{- else}}Off: a phone’s Live Activity changes only while CodeNotchLive is open. Turn this on to push updates to locked phones.{{end -}}
+    </p>
+
+    <form class="push-form" id="push-form" method="post" action="/admin/push" enctype="multipart/form-data">
+      <label class="toggle-row">
+        <span><strong>Push updates</strong><small>{{if .Push.Active}}{{with .Push.Live}}{{.}} Live {{if eq . 1}}Activity{{else}}Activities{{end}} registered{{else}}No Live Activities registered yet{{end}}{{else}}Needs an APNs key from the app’s publisher{{end}}</small></span>
+        <input type="checkbox" name="enabled" role="switch"{{if .Push.Enabled}} checked{{end}}>
+      </label>
+      <div class="push-fields">
+        <label><span class="subheading">Team ID</span>
+          <input class="field" name="team" value="{{.Push.TeamID}}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="ABCDE12345"></label>
+        <label><span class="subheading">Key ID</span>
+          <input class="field" name="keyId" value="{{.Push.KeyID}}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="FGHIJ67890"></label>
+        <label class="wide"><span class="subheading">Bundle ID</span>
+          <input class="field" name="bundle" value="{{.Push.BundleID}}" maxlength="155" autocomplete="off" spellcheck="false" placeholder="com.example.codenotchlive"></label>
+        <label class="wide"><span class="subheading">APNs key (.p8)</span>
+          <input class="file" name="key" type="file" accept=".p8">
+          <small>{{if .Push.HasKey}}A key is saved and stays on the relay. Choose a file only to replace it.{{else}}The key stays on the relay; this page never shows it again.{{end}}</small></label>
+      </div>
+      <div class="form-actions">
+        {{if .Push.HasKey}}<button class="capsule destructive" form="push-remove">Remove key</button>{{end}}
+        <button class="capsule prominent">Save</button>
+      </div>
+    </form>
+    {{if .Push.HasKey}}<form id="push-remove" method="post" action="/admin/push" data-confirm="Remove the APNs key? Push turns off, and Live Activities change only while the app is open.">
+      <input type="hidden" name="action" value="remove"></form>{{end}}
+    {{if .Push.Active}}<p class="push-checked"><span class="dot" aria-hidden="true"></span><small>Apple accepted the key on {{when .Push.Checked}}.</small></p>{{end}}
+  </section>
 </main>
 
 <dialog class="sheet invite-sheet" id="invite-sheet" aria-labelledby="invite-title" closedby="any"{{if .Invite}} open{{end}}>
@@ -189,6 +233,39 @@
       </li>
     </ol>
     <p class="sheet-note">The trash button next to a phone revokes it right away. It needs a new pairing code to connect again.</p>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="push-help" aria-labelledby="push-help-title" closedby="any">
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>
+      <h2 id="push-help-title">Set up push</h2>
+      <form method="dialog">
+        <button class="round" aria-label="Close" title="Close" autofocus>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </form>
+    </div>
+    <ol class="steps">
+      <li>
+        <strong>Make an APNs key</strong>
+        <p>The app’s publisher signs in to the Apple Developer site and opens Certificates, Identifiers &amp; Profiles, then Keys. Add a key with Apple Push Notifications service (APNs) and download the .p8 file. Apple offers it only once. The page shows its Key ID.</p>
+      </li>
+      <li>
+        <strong>Find the team and bundle IDs</strong>
+        <p>The Team ID is under Membership details. The bundle ID is the app’s, as it’s signed. The relay fills both in from its App Attest settings when it can.</p>
+      </li>
+      <li>
+        <strong>Turn push on and save</strong>
+        <p>Choose the .p8 file, turn on Push updates and select Save. The relay checks the key with Apple before it saves.</p>
+      </li>
+      <li>
+        <strong>Start the Live Activity</strong>
+        <p>Phones register their Live Activity the next time CodeNotchLive refreshes. One that was started by an older version of the app needs to be stopped and started again.</p>
+      </li>
+    </ol>
+    <p class="sheet-note">Pushes carry the rings sealed with a key only the phone and this relay hold, so Apple sees when they’re delivered but not what they say. The APNs key can push to every app on its team, so keep the relay’s data volume private.</p>
   </div>
 </dialog>
 

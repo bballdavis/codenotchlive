@@ -42,5 +42,5 @@ to the relay host’s private address.
 The relay accepts the health, pairing, snapshot and manual refresh routes.
 It uses the existing signed Phone Link requests and encrypted responses.
 Run it on a private network or a private VPN route. This container supports
-the V1 reading flow. For remote ActivityKit push delivery, see the
-[optional push roadmap](roadmap.md).
+the V1 reading flow. For Live Activity updates on a locked phone, use the
+[managed relay](managed-relay.md#push-live-activity-updates) with push on.

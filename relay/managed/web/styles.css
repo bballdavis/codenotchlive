@@ -275,6 +275,88 @@ button { font: inherit; }
 .alert .icon { width: 22px; height: 22px; color: var(--critical); }
 .alert p::first-letter { text-transform: uppercase; } /* server messages start lowercase */
 
+/* Push settings: an On/Off badge in the panel head, the switch on a chip, and
+   the credential fields in a two-column grid that folds on narrow screens. */
+.badge {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.badge.on { background: rgba(0, 255, 136, .14); color: var(--ample); }
+.panel-note { color: var(--muted); font-size: 14px; }
+.push-form { display: grid; gap: 14px; margin: 0; }
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--target);
+  padding: 10px 14px;
+  background: var(--chip);
+  border-radius: var(--inner-corner);
+  cursor: pointer;
+}
+.toggle-row > span { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.toggle-row strong { font-weight: 600; }
+input[role="switch"] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 51px;
+  height: 31px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--control-hover);
+  cursor: pointer;
+  transition: background-color .2s;
+}
+input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .3);
+  transition: transform .2s;
+}
+input[role="switch"]:checked { background: var(--ample); }
+input[role="switch"]:checked::after { transform: translateX(20px); }
+.push-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.push-fields label { display: grid; gap: 6px; min-width: 0; }
+.push-fields .wide { grid-column: 1 / -1; }
+.push-fields .field { text-transform: none; }
+.file {
+  width: 100%;
+  min-width: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+}
+.file::file-selector-button {
+  height: 36px;
+  margin-right: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.file::file-selector-button:hover { background: var(--control-hover); }
+.form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.capsule.destructive { color: var(--critical-text); }
+.capsule.destructive:hover { background: rgba(255, 63, 0, .18); }
+#push-remove { display: none; }
+.push-checked { display: flex; align-items: center; gap: 8px; }
+
 /* How-to sheets: a black panel over the dimmed backdrop. The body fills the
    dialog, so a click that lands on the dialog itself was on the backdrop. */
 .sheet {
@@ -359,10 +441,11 @@ button { font: inherit; }
   .records .last-used time { font-size: inherit; line-height: inherit; }
   .records form { grid-area: action; }
   .sheet-body { padding: 16px 16px 18px; }
+  .push-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .capsule, .round, .info { transition: none; }
+  .capsule, .round, .info, input[role="switch"], input[role="switch"]::after { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .invite-status .dot { animation: none; }
   .invite-sheet .qr { transition: none; }
 }

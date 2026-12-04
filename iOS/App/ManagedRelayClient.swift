@@ -59,6 +59,30 @@ struct RelaySource: Decodable, Identifiable, Equatable {
 struct RelaySources: Decodable {
     let sources: [RelaySource]
     let selectedId: String
+    /// Whether the relay pushes Live Activity updates. Older relays leave it out.
+    var push: Bool?
+}
+
+/// Where the relay pushes this phone's Live Activity, the key it seals the
+/// rings with, and the island settings it can't know otherwise.
+struct ActivityRegistration: Encodable, Equatable {
+    let token: String
+    let environment: String
+    let key: Data
+    let islandTrailing: String
+    let pinnedId: String?
+    let background: String
+    let startedAt: Int
+
+    /// The APNs environment this build's tokens belong to. Builds run from
+    /// Xcode use the sandbox; the relay corrects a mismatch on its own.
+    static var environment: String {
+        #if DEBUG
+        "sandbox"
+        #else
+        "production"
+        #endif
+    }
 }
 
 final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
@@ -136,6 +160,21 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         let body = try JSONEncoder().encode(Selection(id: source.id))
         let request = try signed(connection, path: "source", method: "PUT", body: body)
         _ = try await send(request, expected: 204)
+    }
+
+    /// Registers the running Live Activity. Returns whether the relay pushes.
+    func registerActivity(_ registration: ActivityRegistration, connection: PhoneConnection) async throws -> Bool {
+        struct Reply: Decodable { let push: Bool }
+        let request = try signed(connection, path: "activity", method: "PUT",
+                                 body: JSONEncoder().encode(registration))
+        return try JSONDecoder().decode(Reply.self, from: await send(request)).push
+    }
+
+    /// Forgets this phone's Live Activity. With a token, only that activity's
+    /// registration goes, so a late request can't drop a newer activity.
+    func unregisterActivity(_ connection: PhoneConnection, token: String? = nil) async throws {
+        let body = try token.map { try JSONEncoder().encode(["token": $0]) }
+        _ = try await send(signed(connection, path: "activity", method: "DELETE", body: body), expected: 204)
     }
 
     func snapshot(_ connection: PhoneConnection, refreshProviders: Bool) async throws -> UsageSnapshot {
