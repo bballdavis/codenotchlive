@@ -169,12 +169,7 @@ private struct DashboardRingCell: View {
                 paceMarkerFraction: provider.headlinePace,
                 weeklyPaceMarkerFraction: provider.weeklyPace
             )
-            .environment(\.usageWatchLimit, settings.watchLimit)
-            .environment(\.usageCriticalLimit, settings.criticalLimit)
-            .environment(\.colorTransitionStyle, ColorTransitionStyle(rawValue: settings.colorTransitionStyle) ?? .hardStep)
-            .environment(\.codenotchAccentColor, settings.accentColor.map { Color(hex: $0) } ?? Palette.ample)
-            .environment(\.weeklyRingDashed, settings.weeklyRingDashed)
-            .environment(\.busyIndicatorStyle, BusyIndicatorStyle(rawValue: settings.busyIndicatorStyle ?? "") ?? .arc)
+            .phoneLinkedRingAppearance(settings)
             .background {
                 if highlighted {
                     Circle().fill(UsageDashboardTheme.accent.opacity(0.22)).blur(radius: 9)

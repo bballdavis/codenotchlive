@@ -6,43 +6,23 @@ struct PhoneProviderRing: View {
     var size: CGFloat = 44
     var isStale = false
 
-    private var accent: Color { settings.accentColor.map { Color(hex: $0) } ?? Palette.ample }
-    private var showsShutRings: Bool {
-        settings.shutRingsWhenSpent && (ring.weeklyExhausted || (ring.window?.fraction ?? 0) >= 1)
-    }
-
     var body: some View {
-        let scale = size / 117
-        let mainInset = scale * 7.75
-        ZStack {
-            Circle().strokeBorder(Palette.ringTrack, lineWidth: scale * 15.5)
-            if let value = ring.window?.fraction {
-                UsageRingArc(fraction: sweep(value), inset: mainInset,
-                             color: color(value, override: ring.window?.bandOverride),
-                             style: StrokeStyle(lineWidth: scale * 8, lineCap: .round))
-            }
-            if let weekly = ring.weekly?.fraction, settings.weeklyRing != "off" {
-                let inset = size / 2 - scale * (settings.weeklyRing == "inside" ? 28 : 65)
-                let style = StrokeStyle(lineWidth: scale * 5,
-                                        lineCap: settings.weeklyRingDashed ? .butt : .round,
-                                        dash: settings.weeklyRingDashed ? [scale * 11, scale * 5] : [])
-                Circle().inset(by: inset).stroke(Palette.ringTrack, style: style).opacity(0.7)
-                UsageRingArc(fraction: sweep(weekly), inset: inset, color: color(weekly),
-                             style: style)
-                    .opacity(0.8)
-            }
-            if let glyph = ProviderGlyph(rawValue: ring.glyph) {
-                ProviderGlyphView(glyph: glyph, size: scale * 46)
-            } else {
-                Text(ring.name.prefix(1))
-                    .font(.system(size: scale * 41, weight: .semibold))
-            }
-        }
-        .frame(width: size, height: size)
-        .foregroundStyle(.white.opacity(ring.blocked ? 0.45 : 1))
-        .opacity(isStale || ring.stale ? 0.55 : 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityReading)
+        ProviderRing(usedFraction: ring.window?.fraction,
+                     glyph: ProviderGlyph(rawValue: ring.glyph),
+                     fallbackName: ring.name,
+                     showsRemaining: settings.showsRemaining,
+                     isStale: isStale || ring.stale,
+                     isBlocked: ring.blocked,
+                     weeklyExhausted: ring.weeklyExhausted,
+                     shutRingsWhenSpent: settings.shutRingsWhenSpent,
+                     weeklyFraction: ring.weekly?.fraction,
+                     weeklyRing: WeeklyRing(rawValue: settings.weeklyRing) ?? .off,
+                     bandOverride: ring.window?.bandOverride.flatMap(UsageBand.init(rawValue:)))
+            .phoneLinkedRingAppearance(settings)
+            .scaleEffect(size / NotchLayout.ringDiameter)
+            .frame(width: size, height: size)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityReading)
     }
 
     private var accessibilityReading: String {
@@ -52,25 +32,16 @@ struct PhoneProviderRing: View {
         return "\(ring.name), \(reading)\(isStale || ring.stale ? ", stale" : "")"
     }
 
-    private func sweep(_ fraction: Double) -> CGFloat {
-        CGFloat(min(max(Percent.metered(fraction, showingRemaining: settings.showsRemaining), 0), 1))
-    }
+}
 
-    private func color(_ fraction: Double, override: String? = nil) -> Color {
-        if showsShutRings {
-            if settings.showsRemaining { return Palette.textSecondary }
-            if settings.colorTransitionStyle == "ramp" {
-                return UsageBand.rampColor(for: 1, watchLimit: settings.watchLimit, accent: accent)
-            }
-            return UsageBand.exhausted.color(accent: accent)
-        }
-        if ring.blocked { return UsageBand.exhausted.color(accent: accent) }
-        if let override, let band = UsageBand(rawValue: override) { return band.color(accent: accent) }
-        if settings.colorTransitionStyle == "ramp" {
-            return UsageBand.rampColor(for: fraction, watchLimit: settings.watchLimit, accent: accent)
-        }
-        return UsageBand.band(for: fraction, watchLimit: settings.watchLimit,
-                              criticalLimit: settings.criticalLimit).color(accent: accent)
+extension View {
+    func phoneLinkedRingAppearance(_ settings: PhoneLinkRingSettings) -> some View {
+        environment(\.usageWatchLimit, settings.watchLimit)
+            .environment(\.usageCriticalLimit, settings.criticalLimit)
+            .environment(\.colorTransitionStyle, ColorTransitionStyle(rawValue: settings.colorTransitionStyle) ?? .hardStep)
+            .environment(\.codenotchAccentColor, settings.accentColor.map { Color(hex: $0) } ?? Palette.ample)
+            .environment(\.weeklyRingDashed, settings.weeklyRingDashed)
+            .environment(\.busyIndicatorStyle, BusyIndicatorStyle(rawValue: settings.busyIndicatorStyle ?? "") ?? .arc)
     }
 }
 

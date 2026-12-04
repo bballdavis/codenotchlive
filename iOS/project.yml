@@ -26,19 +26,19 @@ targets:
       - &band ../Sources/Model/UsageBand.swift
       - &arc ../Sources/Features/UsageRingArc.swift
       - &assets ../Sources/Assets.xcassets
-      - ../Sources/Features/ProviderRing.swift
-      - ../Sources/Features/BusyWave.swift
-      - ../Sources/Notch/NotchMotion.swift
-      - ../Sources/Notch/NotchLayout.swift
-      - ../Sources/Notch/NotchEdge.swift
+      - &sharedProviderRing ../Sources/Features/ProviderRing.swift
+      - &sharedBusyWave ../Sources/Features/BusyWave.swift
+      - &sharedNotchMotion ../Sources/Notch/NotchMotion.swift
+      - &sharedNotchLayout ../Sources/Notch/NotchLayout.swift
+      - &sharedNotchEdge ../Sources/Notch/NotchEdge.swift
       - ../Sources/Notch/SideNotchShape.swift
-      - ../Sources/DesignSystem/Typography.swift
-      - ../Sources/Sessions/ActivitySummary.swift
-      - ../Sources/Sessions/AgentSession.swift
-      - ../Sources/Settings/AccentColor.swift
-      - ../Sources/Settings/BusyIndicatorStyle.swift
-      - ../Sources/Settings/ColorTransitionStyle.swift
-      - ../Sources/Settings/WeeklyRing.swift
+      - &sharedTypography ../Sources/DesignSystem/Typography.swift
+      - &sharedActivitySummary ../Sources/Sessions/ActivitySummary.swift
+      - &sharedAgentSession ../Sources/Sessions/AgentSession.swift
+      - &sharedAccentColor ../Sources/Settings/AccentColor.swift
+      - &sharedBusyIndicatorStyle ../Sources/Settings/BusyIndicatorStyle.swift
+      - &sharedColorTransitionStyle ../Sources/Settings/ColorTransitionStyle.swift
+      - &sharedWeeklyRing ../Sources/Settings/WeeklyRing.swift
       - ../Sources/Settings/NotchSurfaceStyle.swift
       - ../Sources/Settings/AppLanguage.swift
       - ../Sources/Features/UsageCardComponents.swift
@@ -73,6 +73,18 @@ targets:
       - *band
       - *arc
       - *assets
+      - *sharedProviderRing
+      - *sharedBusyWave
+      - *sharedNotchMotion
+      - *sharedNotchLayout
+      - *sharedNotchEdge
+      - *sharedTypography
+      - *sharedActivitySummary
+      - *sharedAgentSession
+      - *sharedAccentColor
+      - *sharedBusyIndicatorStyle
+      - *sharedColorTransitionStyle
+      - *sharedWeeklyRing
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive.activity
