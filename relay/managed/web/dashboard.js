@@ -15,6 +15,16 @@ document.querySelectorAll('[data-copy]').forEach(button => {
   });
 });
 
+// The info buttons open the matching how-to sheet. Escape, the close button
+// and a click outside the sheet all close it.
+document.querySelectorAll('[data-dialog]').forEach(button => {
+  const dialog = document.getElementById(button.dataset.dialog);
+  button.addEventListener('click', () => dialog.showModal());
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
+});
+
 // Revoking a phone or unlinking a Mac takes effect at once, so ask first.
 document.querySelectorAll('form[data-confirm]').forEach(form => {
   form.addEventListener('submit', event => {
