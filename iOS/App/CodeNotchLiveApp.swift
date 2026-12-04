@@ -47,7 +47,12 @@ final class UsageModel {
     private(set) var isBusy = false
     var selectedID: String?
     var message: String?
-    var presentedSummary = false
+    /// The last refresh failed: the reading on screen is the last one that
+    /// arrived, and the dock says so.
+    private(set) var refreshFailed = false
+    /// Bumped when something outside the dashboard — the Live Activity — asks
+    /// to see a provider, so the card opens even if it had been put away.
+    private(set) var detailsRequest = 0
 
     init() {
         if let connection {
@@ -58,15 +63,15 @@ final class UsageModel {
 
     var canStart: Bool { !(snapshot?.providers.isEmpty ?? true) }
 
-    var summary: RingActivity.ContentState? {
-        snapshot?.activityContent(previousID: selectedID) ?? Activity<RingActivity>.activities.first?.content.state
-    }
-
+    /// A tap on the Live Activity lands on the dashboard with that provider's
+    /// ring selected and its card open — the same view as tapping the ring.
     func open(_ url: URL) {
         if url.scheme == "codenotchlive", url.host == "rings" {
-            selectedID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first { $0.name == "provider" }?.value
-            presentedSummary = true
+            if let provider = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "provider" })?.value {
+                selectedID = provider
+            }
+            detailsRequest += 1
             Task { await refresh() }
         } else if (url.scheme == "codenotch" && url.host == "pair") ||
                     (url.scheme == "codenotchlive" && url.host == "relay-pair") {
@@ -96,6 +101,7 @@ final class UsageModel {
             snapshot = nil
             selectedID = nil
             message = nil
+            refreshFailed = false
             scheduleRefresh()
             await fetch(paired, refreshProviders: false)
         } catch {
@@ -164,8 +170,12 @@ final class UsageModel {
             record(result, deviceID: current.cacheID)
             await show(result)
             message = nil
+            refreshFailed = false
         } catch {
-            if !Task.isCancelled { message = error.localizedDescription }
+            if !Task.isCancelled {
+                message = error.localizedDescription
+                refreshFailed = true
+            }
         }
     }
 
@@ -193,15 +203,23 @@ final class UsageModel {
         snapshot = result
         if selectedID == nil { selectedID = result.activityContent().compact?.id ?? result.providers.first?.id }
         for activity in Activity<RingActivity>.activities {
-            let state = result.activityContent(previousID: activity.content.state.compact?.id)
+            let state = result.activityContent(previousID: activity.content.state.compact?.id,
+                                               islandTrailing: .stored, pinnedID: IslandProvider.stored,
+                                               background: .stored)
             await activity.update(content(state))
         }
+    }
+
+    /// Redraws a running Live Activity after an island setting changes.
+    func islandChanged() async {
+        if let snapshot { await show(snapshot) }
     }
 
     func demo() async {
         guard !isBusy else { return }
         isDemo = true
         message = nil
+        refreshFailed = false
         selectedID = "claude"
         await show(.demo)
     }
@@ -217,6 +235,7 @@ final class UsageModel {
             selectedID = nil
             isDemo = false
             message = nil
+            refreshFailed = false
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
             await end()
         } catch {
@@ -236,7 +255,9 @@ final class UsageModel {
         }
         do {
             let activity = try Activity.request(attributes: RingActivity(),
-                                                content: content(snapshot.activityContent()))
+                                                content: content(snapshot.activityContent(islandTrailing: .stored,
+                                                                                     pinnedID: IslandProvider.stored,
+                                                                                     background: .stored)))
             liveID = activity.id
         } catch {
             message = "Couldn’t start the Live Activity. \(error.localizedDescription)"

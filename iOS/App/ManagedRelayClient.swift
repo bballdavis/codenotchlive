@@ -75,7 +75,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
             case .macDeclined: return "The Mac declined the relay. Check Phone settings on the Mac, or link it again in the relay dashboard."
             case .invalidResponse: return "The relay returned an unexpected response."
             case .busy: return "The relay is busy. Try again shortly."
-            case .attestation: return "This iPhone couldn’t verify CodeNotchLive for internet pairing. Use a supported, distributed build and try a fresh code."
+            case .attestation: return "This iPhone couldn’t verify CodeNotchLive for internet pairing. Create a fresh code and try again. If it fails again, the relay’s log says why."
             }
         }
     }

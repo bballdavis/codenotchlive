@@ -1,70 +1,31 @@
 import SwiftUI
 
+/// One provider's card contents: the Mac's tooltip sections at the phone's
+/// type size. The dashboard draws the card itself, tail and all, in the
+/// Mac's solid black — so the frame-accurate secondary ink, the default.
 struct PhoneProviderDetails: View {
-    let providers: [UsageSnapshot.Provider]
+    let provider: UsageSnapshot.Provider
     let settings: PhoneLinkRingSettings
     let sessions: [UsageSnapshot.Session]
-    let selectedID: String
-    let columnWidth: CGFloat
-    let compactHeight: Bool
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.codenotchReduceTransparency) private var reduceTransparency
+    let width: CGFloat
     @ScaledMetric(relativeTo: .subheadline) private var typographyScale: CGFloat = 1.2
 
-    private var style: NotchSurfaceStyle {
-        settings.surfaceStyle.flatMap(NotchSurfaceStyle.init(rawValue:)) ?? .darkGlass
-    }
-
     var body: some View {
-        let cards = providers.map { provider in
-            PhoneProviderDetail(provider: provider, settings: settings,
-                                sessions: sessions.filter { $0.providerID == provider.id },
-                                selected: provider.id == selectedID,
-                                compactHeight: compactHeight)
-        }
-        Grid(alignment: .topLeading, horizontalSpacing: UsageDashboardLayout.cardGap, verticalSpacing: 0) {
+        let card = PhoneProviderDetail(provider: provider, settings: settings,
+                                       sessions: sessions.filter { $0.providerID == provider.id },
+                                       compactHeight: false)
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(PhoneProviderDetail.Section.allCases, id: \.self) { section in
-                if cards.contains(where: { $0.hasContent(section) }) {
-                    GridRow {
-                        ForEach(cards, id: \.provider.id) { card in
-                            card.content(section)
-                                .padding(.horizontal, NotchLayout.cardPadding)
-                                .padding(.vertical, compactHeight ? NotchLayout.codexUsageRowGap : NotchLayout.blockSpacing)
-                                .frame(width: columnWidth, alignment: .topLeading)
-                        }
-                    }
+                if card.hasContent(section) {
+                    card.content(section)
+                        .padding(.horizontal, NotchLayout.cardPadding)
+                        .padding(.vertical, NotchLayout.blockSpacing)
                 }
             }
         }
         .padding(.vertical, 7)
-        .background {
-            HStack(spacing: UsageDashboardLayout.cardGap) {
-                ForEach(providers) { _ in
-                    cardSurface.frame(width: columnWidth)
-                }
-            }
-            .accessibilityHidden(true)
-        }
+        .frame(width: width, alignment: .topLeading)
         .environment(\.typographyScale, typographyScale)
-        .environment(\.tooltipSecondaryInk, TooltipGlassContrast.secondaryInk(
-            surfaceStyle: style, colorScheme: colorScheme, reduceTransparency: reduceTransparency
-        ))
-    }
-
-    @ViewBuilder private var cardSurface: some View {
-        let outline = RoundedRectangle(cornerRadius: NotchLayout.cardCorner, style: .circular)
-        if #available(iOS 26.0, *), style.isGlass, !reduceTransparency {
-            Color.clear
-                .glassEffect(style.glass, in: outline)
-                .background {
-                    if let dim = TooltipGlassContrast.dim(surfaceStyle: style, colorScheme: colorScheme) {
-                        outline.fill(dim)
-                    }
-                }
-        } else {
-            outline.fill(Palette.card)
-                .overlay { outline.strokeBorder(Palette.ringTrack) }
-        }
     }
 }
 
@@ -76,7 +37,6 @@ private struct PhoneProviderDetail {
     let provider: UsageSnapshot.Provider
     let settings: PhoneLinkRingSettings
     let sessions: [UsageSnapshot.Session]
-    let selected: Bool
     let compactHeight: Bool
     var resetFormat: ResetTimeFormat { settings.resetTimeFormat.flatMap(ResetTimeFormat.init(rawValue:)) ?? .automatic }
 
@@ -167,10 +127,9 @@ private struct PhoneProviderDetail {
 
     private var header: some View {
         TooltipHeader(title: L10n.t("\(provider.displayName) Usage"),
-                      subtitle: provider.account?.plan,
-                      titleColor: selected ? UsageDashboardTheme.accent : Palette.textPrimary) {
+                      subtitle: provider.account?.plan) {
             if let glyph = ProviderGlyph(rawValue: provider.glyph ?? "") {
-                ProviderGlyphView(glyph: glyph)
+                ProviderGlyphView(glyph: glyph, customIconData: provider.customIcon)
                     .foregroundStyle(Palette.textPrimary)
                     .accessibilityHidden(true)
             }

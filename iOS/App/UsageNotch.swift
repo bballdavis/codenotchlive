@@ -8,16 +8,124 @@ enum UsageNotchEdge: String, CaseIterable {
 }
 
 enum UsageDashboardLayout {
-    static let gutter: CGFloat = 20
-    static let cardGap: CGFloat = 12
-    private static let minimumCardWidth = NotchLayout.cardWidth
-    private static let maximumCardWidth: CGFloat = 500
+    static let gutter: CGFloat = 16
+    /// Between cards side by side, and between the cards and the dock.
+    static let cardGap: CGFloat = 16
+    /// The dock stood on end at the right edge: as wide as the phone's dock
+    /// along the bottom is tall.
+    static let dockColumnWidth: CGFloat = 64
+    /// The upright dock off the edge, when the bezel leaves no inset there.
+    static let dockMargin: CGFloat = 12
 
-    static func detailColumns(width: CGFloat, count: Int, accessibilitySize: Bool) -> (count: Int, width: CGFloat) {
-        let available = max(0, width - 2 * gutter)
-        let capacity = max(1, Int((available + cardGap) / (minimumCardWidth + cardGap)))
-        let columns = max(1, min(count, accessibilitySize ? 1 : capacity))
-        return (columns, min(maximumCardWidth, (available - CGFloat(columns - 1) * cardGap) / CGFloat(columns)))
+    /// The slot at the right edge the upright dock is centred in: the bezel's
+    /// own inset there, where it has one wide enough (the open Duo keeps its
+    /// status bar in it), or else the dock and a margin either side.
+    static func dockSlotWidth(trailingInset: CGFloat) -> CGFloat {
+        max(trailingInset, dockColumnWidth + 2 * dockMargin)
+    }
+    private static let maximumCardWidth: CGFloat = 500
+    /// Narrower than this, a card's reset times start to crowd its labels.
+    private static let minimumCardWidth: CGFloat = 290
+    private static let maximumColumns = 3
+
+    /// The card's tail on the phone: the Mac's shape at two-thirds the size,
+    /// its tip close under the ring. The Mac has height to spare between its
+    /// notch and its card; a phone's card wants every point of it.
+    static let tailScale: CGFloat = 0.65
+    /// Tail tip to the notch's edge: the Mac's `NotchLayout.tailGap` is 10pt.
+    static let tailGap: CGFloat = 4
+
+    static func tailSize(for direction: NotchEdge.TooltipDirection) -> CGSize {
+        let full = TooltipTail.size(for: direction)
+        return CGSize(width: full.width * tailScale, height: full.height * tailScale)
+    }
+
+    /// A screen wider than it is tall and roomy enough for two cards — the
+    /// open Duo, an iPad on its side — stands the dock up at the right edge,
+    /// so the cards get the full height. Anything taller keeps it at the
+    /// bottom, where there's height to spare.
+    static func docksBeside(_ size: CGSize) -> Bool {
+        size.width > size.height && size.width >= 700
+    }
+
+    /// The strip the cards may use, from the screen's leading edge.
+    ///
+    /// With the dock at the bottom it is the whole width less a gutter each
+    /// side, measured against the glass rather than the safe area: the cards
+    /// are centred under the notch, which is centred on the glass. With the
+    /// dock beside them it runs from the left gutter to a gap short of the
+    /// dock: the furthest the cards may go before they'd meet it.
+    static func cardStrip(screenWidth: CGFloat, docksBeside: Bool,
+                          leadingInset: CGFloat = 0, trailingInset: CGFloat = 0) -> (minX: CGFloat, width: CGFloat) {
+        guard docksBeside else { return (gutter, max(0, screenWidth - 2 * gutter)) }
+        let minX = max(gutter, leadingInset)
+        let dock = dockSlotWidth(trailingInset: trailingInset) / 2 + dockColumnWidth / 2 + cardGap
+        return (minX, max(0, screenWidth - minX - dock))
+    }
+
+    /// How many cards fit side by side: one on a phone, two on the open Duo,
+    /// three on a wide iPad — never more than there are providers.
+    static func columns(stripWidth: CGFloat, count: Int) -> Int {
+        let fit = Int((stripWidth + cardGap) / (minimumCardWidth + cardGap))
+        return max(1, min(maximumColumns, count, fit))
+    }
+
+    /// Each card's width: the strip shared out, never wider than reads well.
+    /// Side by side they stop a phone card wide, short of filling the strip,
+    /// so the row can sit centred on the glass rather than against the dock.
+    static func cardWidth(stripWidth: CGFloat, columns: Int) -> CGFloat {
+        let cap = columns > 1 ? sideBySideCardWidth : maximumCardWidth
+        let columns = CGFloat(max(1, columns))
+        return max(0, min(cap, (stripWidth - (columns - 1) * cardGap) / columns))
+    }
+
+    private static let sideBySideCardWidth: CGFloat = 340
+
+    /// A card's centre, from the middle of its row of `columns` cards.
+    static func cardCentre(column: Int, columns: Int, width: CGFloat) -> CGFloat {
+        let span = CGFloat(columns) * width + CGFloat(columns - 1) * cardGap
+        return -span / 2 + width / 2 + CGFloat(column) * (width + cardGap)
+    }
+
+    /// Where a row of cards sits in its strip, and where the selected card's
+    /// tail goes.
+    ///
+    /// Side by side, the row is centred on the glass, under the notch, as
+    /// far as the strip lets it, and no card wears a tail: the selected ring's
+    /// glow marks it, and the row never drifts off the middle chasing a ring.
+    /// A lone card hangs from its ring by its tail, as the Mac's does: slid
+    /// within the strip until the tail, which only drops straight down, lands
+    /// on the ring, or pinned to the end nearest it when no slide gets there.
+    static func cardRow(strip: (minX: CGFloat, width: CGFloat), screenWidth: CGFloat, columns: Int,
+                        selectedColumn: Int, ringOffset: CGFloat,
+                        direction: NotchEdge.TooltipDirection) -> UsageCardRow {
+        let columns = max(1, columns)
+        let width = cardWidth(stripWidth: strip.width, columns: columns)
+        let span = CGFloat(columns) * width + CGFloat(columns - 1) * cardGap
+        func inStrip(_ lead: CGFloat) -> CGFloat {
+            min(max(lead, strip.minX), strip.minX + max(0, strip.width - span))
+        }
+        let centred = screenWidth / 2 - span / 2
+        guard columns == 1 else {
+            return UsageCardRow(minX: inStrip(centred), cardWidth: width, span: span, tailOffset: nil)
+        }
+        let ring = screenWidth / 2 + ringOffset
+        let centre = width / 2
+        let reach = max(0, width / 2 - NotchLayout.cardCorner - tailSize(for: direction).width / 2)
+        let lead = inStrip(min(max(centred, ring - reach - centre), ring + reach - centre))
+        return UsageCardRow(minX: lead, cardWidth: width, span: span, tailOffset: ring - (lead + centre))
+    }
+
+    /// Which providers' cards are up. The selected one always is; the rest
+    /// hold still while it's among them, and when it isn't the row moves on
+    /// only as far as it must, so the card at the far end slides off.
+    static func cardWindow(count: Int, columns: Int, selected: Int, previousStart: Int) -> Range<Int> {
+        let size = max(0, min(count, columns))
+        guard size > 0 else { return 0..<0 }
+        let lowest = max(0, selected - size + 1)
+        let highest = max(lowest, min(max(0, selected), count - size))
+        let start = min(max(previousStart, lowest), highest)
+        return start..<(start + size)
     }
 
     // Keep items in provider order and include the selected provider when only
@@ -27,38 +135,138 @@ enum UsageDashboardLayout {
         let start = min(max(0, selected - size + 1), count - size)
         return start..<(start + size)
     }
+
+    /// How wide the hardware at the top of the screen is, which the notch has
+    /// to swallow. iOS says only where the safe area starts, so the width is
+    /// read off that: a Dynamic Island's phones start it 59pt down or more, a
+    /// notched phone's 44–50pt, and anything else has nothing up there.
+    static func cutoutWidth(topInset: CGFloat) -> CGFloat {
+        switch topInset {
+        case 58...: return 126
+        case 44..<58: return 210
+        default: return 0
+        }
+    }
+}
+
+/// A row of cards placed under the notch: see `UsageDashboardLayout.cardRow`.
+struct UsageCardRow: Equatable {
+    /// The row's leading edge, from the screen's leading edge.
+    let minX: CGFloat
+    let cardWidth: CGFloat
+    /// The row's whole width, gaps included.
+    let span: CGFloat
+    /// The selected card's tail, from that card's middle; nil for none.
+    let tailOffset: CGFloat?
+}
+
+/// Where the notch and its cells land on this screen. Worked out once, so the
+/// card can aim its tail at the selected ring.
+///
+/// The shape and spacing are the Mac's (`NotchLayout`). Only two things are
+/// the phone's own: the status bar is the bezel's, black from edge to edge
+/// with the notch hanging from it, so `depth` is the bezel's inset plus the
+/// Mac's body; and it is never narrower than the hardware above it, so with
+/// one provider the Dynamic Island still sits over it.
+struct UsageNotchLayout: Equatable {
+    let edge: UsageNotchEdge
+    let visible: Range<Int>
+    let hasOverflow: Bool
+    /// Along the bezel, flares included.
+    let length: CGFloat
+    /// From the glass, through the status bar, to the body's far edge.
+    let depth: CGFloat
+    /// The black band the notch hangs from runs the screen's whole width.
+    let screenWidth: CGFloat
+    /// The part of `depth` that is the bezel's, above (or below) the cells.
+    let bezelInset: CGFloat
+    /// From the shape's leading edge to the first cell.
+    let cellsLead: CGFloat
+
+    init(count: Int, selected: Int, screenWidth: CGFloat, edge: UsageNotchEdge,
+         bezelInset: CGFloat, cutoutWidth: CGFloat) {
+        let notchEdge = edge.notchEdge
+        let cell = NotchLayout.cellAlong(for: notchEdge)
+        let spacing = NotchLayout.cellSpacing
+        let capacity = max(1, Int((screenWidth - NotchLayout.shapeLength(cellCount: 0, edge: notchEdge) + spacing)
+                                  / (cell + spacing)))
+        let overflow = count > capacity
+        let visible = UsageDashboardLayout.visibleRange(count: count, capacity: capacity - (overflow ? 1 : 0),
+                                                        selected: selected)
+        let natural = NotchLayout.shapeLength(cellCount: visible.count + (overflow ? 1 : 0), edge: notchEdge)
+        let wraps = cutoutWidth > 0
+            ? cutoutWidth + 2 * NotchLayout.ringMargin(for: notchEdge) + 2 * NotchLayout.curlRadius
+            : 0
+        let length = min(screenWidth, max(natural, wraps))
+        self.edge = edge
+        self.visible = visible
+        hasOverflow = overflow
+        self.length = length
+        self.bezelInset = bezelInset
+        self.screenWidth = screenWidth
+        depth = bezelInset + NotchLayout.bodyDepth(for: notchEdge)
+        cellsLead = NotchLayout.curlRadius + NotchLayout.padStart(for: notchEdge) + max(0, length - natural) / 2
+    }
+
+    /// A cell's centre, measured from the middle of the notch (and so of the
+    /// screen). The overflow menu's cell for a provider it hides.
+    func cellOffset(for index: Int) -> CGFloat {
+        let pitch = NotchLayout.cellAlong(for: edge.notchEdge) + NotchLayout.cellSpacing
+        let slot = visible.contains(index) ? index - visible.lowerBound : visible.count
+        return cellsLead + NotchLayout.cellAlong(for: edge.notchEdge) / 2 + CGFloat(slot) * pitch - length / 2
+    }
 }
 
 struct UsageNotch: View {
+    let layout: UsageNotchLayout
     let providers: [UsageSnapshot.Provider]
     let settings: PhoneLinkRingSettings
     let selectedIndex: Int
     let detailsVisible: Bool
-    let edge: UsageNotchEdge
-    let width: CGFloat
     let sessions: [UsageSnapshot.Session]
     let select: (String) -> Void
 
-    @Environment(\.codenotchReduceTransparency) private var reduceTransparency
-
     var body: some View {
-        let notchEdge = edge.notchEdge
-        let cellWidth = NotchLayout.cellAlong(for: notchEdge)
-        let spacing = NotchLayout.cellSpacing
-        let flare = NotchLayout.curlRadius
-        let end = NotchLayout.padStart(for: notchEdge) + flare
-        let available = max(0, width - 2 * end)
-        let capacity = max(1, Int((available + spacing) / (cellWidth + spacing)))
-        let hasOverflow = providers.count > capacity
-        let visible = UsageDashboardLayout.visibleRange(count: providers.count,
-                                                        capacity: capacity - (hasOverflow ? 1 : 0),
-                                                        selected: selectedIndex)
-        let depth = NotchLayout.bodyDepth(for: notchEdge)
-        let shape = SideNotchShape(edge: notchEdge, bezelHidden: NotchLayout.bezelBleed)
-        let style = (settings.surfaceStyle.flatMap(NotchSurfaceStyle.init(rawValue:)) ?? .darkGlass)
-            .resolved(on: notchEdge).effective
-        HStack(spacing: spacing) {
-            ForEach(visible, id: \.self) { index in
+        let notchEdge = layout.edge.notchEdge
+        let atTop = notchEdge == .top
+        let body = NotchLayout.bodyDepth(for: notchEdge)
+        // `NotchViewModel.notchShape(for:)` away from the Mac's cutout, at the
+        // medium size.
+        var shape = SideNotchShape(edge: notchEdge)
+        shape.cornerRadius = NotchLayout.cornerRadius
+        shape.bezelHidden = NotchLayout.bezelBleed
+
+        // Drawn as the Mac draws one copy: the surface at the copy's size, the
+        // cells over it, all clipped by the outline, pushed a shade past the
+        // bezel and cut off there. Always the solid black: on the phone the
+        // notch grows out of the bezel and the island, which are black.
+        return NotchSurface(shape: shape, style: .solid, glassSize: CGSize(width: layout.length, height: body))
+            .frame(width: layout.length, height: body)
+            .overlay(alignment: .leading) {
+                cells
+                    .padding(.leading, layout.cellsLead)
+                    .frame(height: body)
+            }
+            .clipShape(shape)
+            .offset(y: notchEdge.outward.y * NotchLayout.bezelBleed)
+            .frame(width: layout.length, height: body, alignment: atTop ? .top : .bottom)
+            .clipped()
+            // The status bar is the bezel's: black from edge to edge, as the
+            // island and the bezel are, and the notch hangs from its edge. Its
+            // flares meet that edge, not the glass, so they stay the Mac's
+            // modest curl rather than sweeping round the clock and battery.
+            .padding(atTop ? .top : .bottom, layout.bezelInset)
+            .background(alignment: atTop ? .top : .bottom) {
+                Palette.notch
+                    .frame(width: layout.screenWidth, height: layout.bezelInset)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private var cells: some View {
+        let cellWidth = NotchLayout.cellAlong(for: layout.edge.notchEdge)
+        return HStack(spacing: NotchLayout.cellSpacing) {
+            ForEach(layout.visible, id: \.self) { index in
                 let provider = providers[index]
                 let isSelected = index == selectedIndex
                 Button {
@@ -66,7 +274,7 @@ struct UsageNotch: View {
                 } label: {
                     DashboardRingCell(provider: provider, settings: settings,
                                       sessions: sessions.filter { $0.providerID == provider.id },
-                                      highlighted: isSelected && detailsVisible)
+                                      glows: isSelected && detailsVisible)
                         .frame(width: cellWidth)
                         .contentShape(Rectangle())
                 }
@@ -75,46 +283,21 @@ struct UsageNotch: View {
                 .accessibilityHint(isSelected && detailsVisible ? "Hides usage detail" : "Shows usage detail")
                 .accessibilityIdentifier("usage-ring-\(provider.id)")
             }
-            if hasOverflow {
+            if layout.hasOverflow {
                 Menu {
-                    ForEach(providers.indices.filter { !visible.contains($0) }, id: \.self) { index in
+                    ForEach(providers.indices.filter { !layout.visible.contains($0) }, id: \.self) { index in
                         Button(providers[index].displayName) { select(providers[index].id) }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.headline)
+                        .foregroundStyle(Palette.textPrimary)
                         .frame(width: cellWidth, height: NotchLayout.cellExtent)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("More providers")
             }
         }
-        .padding(.horizontal, end)
-        .frame(height: depth)
-        .background {
-            if #available(iOS 26.0, *), style.isGlass, !reduceTransparency {
-                shape.fill(style.glassDim ?? .clear)
-                    .glassEffect(style.glass, in: shape)
-            } else {
-                shape.fill(Palette.notch)
-            }
-        }
-        .overlay {
-            if detailsVisible {
-                shape.stroke(UsageDashboardTheme.accent.opacity(0.45), lineWidth: 1)
-                    .shadow(color: UsageDashboardTheme.accent.opacity(0.55), radius: 5)
-                    .mask {
-                        HStack(spacing: 0) {
-                            Color.white.frame(width: flare + NotchLayout.cornerRadius)
-                            Spacer(minLength: 0)
-                            Color.white.frame(width: flare + NotchLayout.cornerRadius)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -122,7 +305,7 @@ private struct DashboardRingCell: View {
     let provider: UsageSnapshot.Provider
     let settings: PhoneLinkRingSettings
     let sessions: [UsageSnapshot.Session]
-    let highlighted: Bool
+    let glows: Bool
 
     private var weeklyReading: String? {
         guard settings.showsWeeklyReading, settings.weeklyRing != "off",
@@ -157,6 +340,7 @@ private struct DashboardRingCell: View {
                 usedFraction: provider.headline?.fraction,
                 glyph: ProviderGlyph(rawValue: provider.glyph ?? ""),
                 fallbackName: provider.displayName,
+                customIconData: provider.customIcon,
                 showsRemaining: settings.showsRemaining,
                 isStale: provider.status.kind == "stale" || provider.windows.isEmpty,
                 isBlocked: provider.block != nil,
@@ -167,14 +351,11 @@ private struct DashboardRingCell: View {
                 weeklyRing: WeeklyRing(rawValue: settings.weeklyRing) ?? .off,
                 bandOverride: provider.headline?.bandOverride.flatMap { UsageBand(rawValue: $0) },
                 paceMarkerFraction: provider.headlinePace,
-                weeklyPaceMarkerFraction: provider.weeklyPace
+                weeklyPaceMarkerFraction: provider.weeklyPace,
+                glows: glows
             )
             .phoneLinkedRingAppearance(settings)
-            .background {
-                if highlighted {
-                    Circle().fill(UsageDashboardTheme.accent.opacity(0.22)).blur(radius: 9)
-                }
-            }
+            .animation(NotchMotion.reading, value: glows)
             if settings.showsReading {
                 let dimmed = settings.showsRemaining &&
                     (max(provider.headline?.fraction ?? 0, provider.weekly?.fraction ?? 0) >= 1)
@@ -187,10 +368,4 @@ private struct DashboardRingCell: View {
         .accessibilityLabel(provider.displayName)
         .accessibilityValue(reading)
     }
-}
-
-enum UsageDashboardTheme {
-    static let edge = Palette.notch
-    static let canvas = Color(uiColor: .secondarySystemBackground)
-    static let accent = Color(hex: 0x71C5FF)
 }

@@ -6,22 +6,26 @@ import WidgetKit
 struct CodeNotchLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RingActivity.self) { context in
-            LiveRingCard(state: context.state, stale: context.isStale)
-                .padding(14)
-                .activityBackgroundTint(.black)
+            // The same card as the expanded island: the notch hanging from a
+            // black band along the top, on the backdrop or on glass. Glass is
+            // the lock screen's own, through a clear tint.
+            LiveNotchCard(state: context.state, stale: context.isStale, place: .lockScreen)
+                .activityBackgroundTint(context.state.surface == .glass ? .clear : .black)
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(RingActivity.destination(for: context.state.compact?.id))
         } dynamicIsland: { context in
             DynamicIsland {
+                // The lock screen's card, filling the island: the notch hangs
+                // from the island's rim with the camera in its top.
                 DynamicIslandExpandedRegion(.bottom) {
-                    LiveRingCard(state: context.state, stale: context.isStale)
-                        .padding(.horizontal, 6)
-                        .padding(.bottom, 4)
+                    LiveNotchCard(state: context.state, stale: context.isStale, place: .island)
                 }
             } compactLeading: {
-                compactRing(context, size: 20)
+                compactRing(context.state.compact, context, size: Self.islandRing)
             } compactTrailing: {
-                if let percent = context.state.compact?.window?.percent(remaining: context.state.settings.showsRemaining),
+                if let secondary = context.state.secondary {
+                    compactRing(secondary, context, size: Self.islandRing)
+                } else if let percent = context.state.compact?.window?.percent(remaining: context.state.settings.showsRemaining),
                    context.state.settings.showsReading {
                     Text(percent).font(.caption2.monospacedDigit().weight(.semibold))
                         .foregroundStyle(.white)
@@ -32,15 +36,21 @@ struct CodeNotchLiveActivity: Widget {
                         .foregroundStyle(.secondary)
                 }
             } minimal: {
-                compactRing(context, size: 19)
+                compactRing(context.state.compact, context, size: 24)
             }
+            .contentMargins(.horizontal, 0, for: .expanded)
+            .contentMargins(.bottom, 0, for: .expanded)
             .widgetURL(RingActivity.destination(for: context.state.compact?.id))
         }
     }
 
+    /// Most of the island's height, as a ring in the notch fills its depth.
+    private static let islandRing: CGFloat = 28
+
     @ViewBuilder
-    private func compactRing(_ context: ActivityViewContext<RingActivity>, size: CGFloat) -> some View {
-        if let ring = context.state.compact {
+    private func compactRing(_ ring: RingReading?, _ context: ActivityViewContext<RingActivity>,
+                             size: CGFloat) -> some View {
+        if let ring {
             PhoneProviderRing(ring: ring, settings: context.state.settings, size: size, isStale: context.isStale)
                 .environment(\.colorScheme, .dark)
         } else {

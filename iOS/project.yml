@@ -31,7 +31,8 @@ targets:
       - &sharedNotchMotion ../Sources/Notch/NotchMotion.swift
       - &sharedNotchLayout ../Sources/Notch/NotchLayout.swift
       - &sharedNotchEdge ../Sources/Notch/NotchEdge.swift
-      - ../Sources/Notch/SideNotchShape.swift
+      - &sideNotchShape ../Sources/Notch/SideNotchShape.swift
+      - ../Sources/Notch/NotchSurface.swift
       - &sharedTypography ../Sources/DesignSystem/Typography.swift
       - &sharedActivitySummary ../Sources/Sessions/ActivitySummary.swift
       - &sharedAgentSession ../Sources/Sessions/AgentSession.swift
@@ -42,6 +43,7 @@ targets:
       - ../Sources/Settings/NotchSurfaceStyle.swift
       - ../Sources/Settings/AppLanguage.swift
       - ../Sources/Features/UsageCardComponents.swift
+      - ../Sources/Features/TooltipTail.swift
       - ../Sources/Model/ResetCopy.swift
       - ../Sources/Model/ElapsedCopy.swift
       - ../Sources/L10n.swift
@@ -80,6 +82,7 @@ targets:
       - *sharedNotchMotion
       - *sharedNotchLayout
       - *sharedNotchEdge
+      - *sideNotchShape
       - *sharedTypography
       - *sharedActivitySummary
       - *sharedAgentSession

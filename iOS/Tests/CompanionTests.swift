@@ -28,6 +28,41 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(snapshot.activityContent(previousID: "stale").compact?.id, "a")
     }
 
+    func testIslandShowsRunnerUpRingOrPercentage() {
+        let snapshot = sample([provider("a", fraction: 0.3), provider("b", fraction: 0.8),
+                               provider("c", fraction: 0.5), provider("stale", fraction: 0.9, status: "stale")])
+        let state = snapshot.activityContent()
+        XCTAssertEqual(state.compact?.id, "b")
+        XCTAssertEqual(state.secondary?.id, "c")
+        XCTAssertNil(snapshot.activityContent(islandTrailing: .percentage).secondary)
+        XCTAssertNil(sample([provider("a", fraction: 0.3)]).activityContent().secondary)
+    }
+
+    func testPinnedProviderLeadsTheIslandAndTheFullestOfTheRestFollows() {
+        let snapshot = sample([provider("a", fraction: 0.3), provider("b", fraction: 0.8),
+                               provider("c", fraction: 0.5), provider("stale", fraction: 0.9, status: "stale")])
+        let pinned = snapshot.activityContent(previousID: "b", pinnedID: "a")
+        XCTAssertEqual(pinned.compact?.id, "a")
+        XCTAssertEqual(pinned.secondary?.id, "b")
+        // A pin with no reading to show falls back to the fullest ring.
+        XCTAssertEqual(snapshot.activityContent(pinnedID: "stale").compact?.id, "b")
+        XCTAssertEqual(snapshot.activityContent(pinnedID: "gone").compact?.id, "b")
+    }
+
+    func testActivityCarriesTheChosenBackgroundAndOlderStatesReadAsBackdrop() throws {
+        let snapshot = sample([provider("a", fraction: 0.4)])
+        let glass = snapshot.activityContent(background: .glass)
+        let decoded = try JSONDecoder().decode(RingActivity.ContentState.self, from: JSONEncoder().encode(glass))
+        XCTAssertEqual(decoded.surface, .glass)
+        // The backdrop stays out of the payload, so a running activity from
+        // before the setting existed decodes as one that chose the backdrop.
+        let backdrop = snapshot.activityContent()
+        let payload = try JSONEncoder().encode(backdrop)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        XCTAssertNil(object["background"])
+        XCTAssertEqual(try JSONDecoder().decode(RingActivity.ContentState.self, from: payload).surface, .backdrop)
+    }
+
     func testLegacyV3PayloadUsesDefaultsAndHeadline() throws {
         let json = """
         {"server":{"name":"Mac","version":"1.0","generatedAt":"2026-12-03T08:00:00Z","demo":false},
@@ -43,15 +78,143 @@ final class CompanionTests: XCTestCase {
         XCTAssertNil(snapshot.providers.first?.projects)
     }
 
-    func testDashboardFitsDetailCardsAndKeepsSelectionWithinVisibleRange() {
-        XCTAssertEqual(UsageDashboardLayout.detailColumns(width: 402, count: 6, accessibilitySize: false).count, 1)
-        let unfolded = UsageDashboardLayout.detailColumns(width: 669, count: 6, accessibilitySize: false)
-        XCTAssertEqual(unfolded.count, 2)
-        XCTAssertEqual(unfolded.width, 308.5)
-        XCTAssertEqual(UsageDashboardLayout.detailColumns(width: 669, count: 6, accessibilitySize: true).count, 1)
+    func testWideScreensStandTheDockUpAndShowCardsSideBySide() {
+        typealias Layout = UsageDashboardLayout
+        // The dock stands up only on screens wider than tall and roomy enough.
+        XCTAssertTrue(Layout.docksBeside(CGSize(width: 951, height: 669)))     // Duo, open
+        XCTAssertTrue(Layout.docksBeside(CGSize(width: 1194, height: 834)))    // iPad, landscape
+        XCTAssertFalse(Layout.docksBeside(CGSize(width: 402, height: 874)))    // iPhone
+        XCTAssertFalse(Layout.docksBeside(CGSize(width: 834, height: 1194)))   // iPad, portrait
+
+        // A phone: one card, the width less its gutters, centred on the glass.
+        let phone = Layout.cardStrip(screenWidth: 402, docksBeside: false, leadingInset: 0, trailingInset: 0)
+        XCTAssertEqual(phone.minX, 16)
+        XCTAssertEqual(phone.width, 370)
+        XCTAssertEqual(Layout.columns(stripWidth: phone.width, count: 3), 1)
+        XCTAssertEqual(Layout.cardWidth(stripWidth: phone.width, columns: 1), 370)
+        XCTAssertEqual(Layout.cardCentre(column: 0, columns: 1, width: 370), 0)
+
+        // An iPad on its side takes three; one in portrait two, dock below.
+        let wide = Layout.cardStrip(screenWidth: 1194, docksBeside: true, leadingInset: 0, trailingInset: 0)
+        XCTAssertEqual(Layout.columns(stripWidth: wide.width, count: 5), 3)
+        let tall = Layout.cardStrip(screenWidth: 834, docksBeside: false, leadingInset: 0, trailingInset: 0)
+        XCTAssertEqual(Layout.columns(stripWidth: tall.width, count: 5), 2)
+        // Never wider than reads well, however few providers share the strip.
+        XCTAssertEqual(Layout.cardWidth(stripWidth: wide.width, columns: 1), 500)
+
+        // The open Duo: the dock, as wide as a phone's dock is tall, centred
+        // in the bezel's inset at the right; the strip runs from the left
+        // gutter to a gap short of it, and holds two cards a phone card wide.
+        let duoInset: CGFloat = 89
+        XCTAssertEqual(Layout.dockColumnWidth, 64)
+        XCTAssertEqual(Layout.dockSlotWidth(trailingInset: duoInset), duoInset)
+        XCTAssertEqual(Layout.dockSlotWidth(trailingInset: 0), 64 + 2 * Layout.dockMargin)
+        let duo = Layout.cardStrip(screenWidth: 951, docksBeside: true, leadingInset: 0, trailingInset: duoInset)
+        XCTAssertEqual(duo.minX, 16)
+        XCTAssertEqual(duo.minX + duo.width + Layout.cardGap + Layout.dockColumnWidth / 2 + duoInset / 2, 951,
+                       accuracy: 0.001)
+        XCTAssertEqual(Layout.columns(stripWidth: duo.width, count: 3), 2)
+        XCTAssertEqual(Layout.columns(stripWidth: duo.width, count: 1), 1)
+        let duoCard = Layout.cardWidth(stripWidth: duo.width, columns: 2)
+        XCTAssertEqual(duoCard, 340)
+        XCTAssertLessThan(2 * duoCard + Layout.cardGap, duo.width)
+        XCTAssertEqual(Layout.cardCentre(column: 0, columns: 2, width: duoCard),
+                       -Layout.cardCentre(column: 1, columns: 2, width: duoCard), accuracy: 0.001)
+
+        // Three rings on the open Duo, two cards: whichever ring is selected,
+        // the pair sits centred on the glass, under the notch, and neither
+        // wears a tail.
+        let rings = UsageNotchLayout(count: 3, selected: 0, screenWidth: 951, edge: .top,
+                                     bezelInset: 0, cutoutWidth: 0)
+        var start = 0
+        for selected in [0, 2, 1, 0] {
+            let window = Layout.cardWindow(count: 3, columns: 2, selected: selected, previousStart: start)
+            XCTAssertTrue(window.contains(selected))
+            let placed = Layout.cardRow(strip: duo, screenWidth: 951, columns: window.count,
+                                        selectedColumn: selected - window.lowerBound,
+                                        ringOffset: rings.cellOffset(for: selected), direction: .down)
+            XCTAssertNil(placed.tailOffset, "ring \(selected)")
+            XCTAssertEqual(placed.minX + placed.span / 2, 951 / 2, accuracy: 0.001)
+            XCTAssertLessThanOrEqual(placed.minX + placed.span, duo.minX + duo.width + 0.001)
+            start = window.lowerBound
+        }
+
+        // Where the glass's middle would put the row against the dock, the
+        // strip holds it back; a lone card keeps its tail, pinned to the end
+        // nearest its ring when it can't reach.
+        let far = Layout.cardRow(strip: wide, screenWidth: 1194, columns: 3, selectedColumn: 0,
+                                 ringOffset: 0, direction: .down)
+        XCTAssertNil(far.tailOffset)
+        XCTAssertEqual(far.minX + far.span, wide.minX + wide.width, accuracy: 0.001)
+        let lone = Layout.cardRow(strip: phone, screenWidth: 402, columns: 1, selectedColumn: 0,
+                                  ringOffset: -190, direction: .down)
+        XCTAssertEqual(lone.minX, 16)
+        XCTAssertEqual(lone.tailOffset ?? .nan, -190, accuracy: 0.001)
+
+        // The selected card is always up; the rest hold still while it is
+        // among them, and slide only as far as they must when it isn't: the
+        // card at the far end goes off the side.
+        XCTAssertEqual(Layout.cardWindow(count: 3, columns: 2, selected: 0, previousStart: 0), 0..<2)
+        XCTAssertEqual(Layout.cardWindow(count: 3, columns: 2, selected: 1, previousStart: 0), 0..<2)
+        XCTAssertEqual(Layout.cardWindow(count: 3, columns: 2, selected: 2, previousStart: 0), 1..<3)
+        XCTAssertEqual(Layout.cardWindow(count: 3, columns: 2, selected: 1, previousStart: 1), 1..<3)
+        XCTAssertEqual(Layout.cardWindow(count: 3, columns: 2, selected: 0, previousStart: 1), 0..<2)
+        XCTAssertEqual(Layout.cardWindow(count: 6, columns: 3, selected: 5, previousStart: 0), 3..<6)
+        XCTAssertEqual(Layout.cardWindow(count: 2, columns: 3, selected: 1, previousStart: 4), 0..<2)
+        XCTAssertEqual(Layout.cardWindow(count: 0, columns: 2, selected: 0, previousStart: 0), 0..<0)
+    }
+
+    func testDashboardCentresNotchAndCardOnTheFullScreen() {
         XCTAssertEqual(UsageDashboardLayout.visibleRange(count: 6, capacity: 2, selected: 5), 4..<6)
         XCTAssertEqual(UsageDashboardLayout.visibleRange(count: 6, capacity: 3, selected: 4), 2..<5)
         XCTAssertEqual(UsageDashboardLayout.visibleRange(count: 0, capacity: 3, selected: 0), 0..<0)
+        XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 62), 126)
+        XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 47), 210)
+        XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 20), 0)
+        XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 0), 0)
+
+        // An iPhone Duo open: no cutout, the rings centred on the glass.
+        let open = UsageNotchLayout(count: 3, selected: 1, screenWidth: 951, edge: .top,
+                                    bezelInset: 0, cutoutWidth: 0)
+        XCTAssertEqual(open.visible, 0..<3)
+        XCTAssertFalse(open.hasOverflow)
+        XCTAssertEqual(open.length, NotchLayout.shapeLength(cellCount: 3, edge: .top), accuracy: 0.001)
+        XCTAssertEqual(open.cellOffset(for: 1), 0, accuracy: 0.001)
+        XCTAssertEqual(open.cellOffset(for: 0), -open.cellOffset(for: 2), accuracy: 0.001)
+        XCTAssertEqual(open.depth, NotchLayout.bodyDepth(for: .top), accuracy: 0.001)
+
+        // One ring under a Dynamic Island: the notch is still as wide as the
+        // island over it, and as deep as the status bar it hangs from plus
+        // the Mac's body, the ring in its middle.
+        let island = UsageNotchLayout(count: 1, selected: 0, screenWidth: 402, edge: .top,
+                                      bezelInset: 62, cutoutWidth: 126)
+        XCTAssertGreaterThan(island.length, NotchLayout.shapeLength(cellCount: 1, edge: .top))
+        XCTAssertGreaterThanOrEqual(island.length, 126 + 2 * NotchLayout.curlRadius)
+        XCTAssertEqual(island.cellOffset(for: 0), 0, accuracy: 0.001)
+        XCTAssertEqual(island.depth, 62 + NotchLayout.bodyDepth(for: .top), accuracy: 0.001)
+
+        // More providers than fit: never wider than the screen, the selection
+        // stays in view, and a hidden one points at the overflow cell.
+        let crowded = UsageNotchLayout(count: 12, selected: 11, screenWidth: 320, edge: .bottom,
+                                       bezelInset: 34, cutoutWidth: 0)
+        XCTAssertTrue(crowded.hasOverflow)
+        XCTAssertTrue(crowded.visible.contains(11))
+        XCTAssertLessThanOrEqual(crowded.length, 320)
+        XCTAssertGreaterThan(crowded.cellOffset(for: 0), crowded.cellOffset(for: 11))
+        XCTAssertLessThanOrEqual(crowded.cellOffset(for: 0), crowded.length / 2)
+    }
+
+    func testDockSaysHowFreshTheReadingIs() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-20), now: now, refreshFailed: false), .fresh)
+        XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-180), now: now, refreshFailed: false), .stale)
+        XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-20), now: now, refreshFailed: true), .offline)
+        XCTAssertEqual(ReadingStatus.fresh.text(readingDate: now.addingTimeInterval(-20), now: now),
+                       "Updated just now")
+        XCTAssertEqual(ReadingStatus.stale.text(readingDate: now.addingTimeInterval(-300), now: now),
+                       "Last reading 5 min ago")
+        XCTAssertTrue(ReadingStatus.offline.text(readingDate: now.addingTimeInterval(-7_200), now: now)
+            .hasPrefix("Offline · last reading at "))
     }
 
     func testMirroredSettingsAndMacPercentageFormatting() throws {

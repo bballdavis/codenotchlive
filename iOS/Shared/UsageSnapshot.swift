@@ -57,20 +57,32 @@ extension PhoneLinkSnapshot.Provider {
 extension PhoneLinkSnapshot {
     var settings: PhoneLinkRingSettings { ringSettings ?? .init() }
 
-    func activityContent(previousID: String? = nil) -> RingActivity.ContentState {
+    /// `pinnedID` is the provider the phone has pinned to the island's left;
+    /// nil, or one with no reading, leaves it to the fullest ring.
+    func activityContent(previousID: String? = nil,
+                         islandTrailing: IslandTrailing = .secondRing,
+                         pinnedID: String? = nil,
+                         background: LiveBackground = .backdrop) -> RingActivity.ContentState {
         let candidates = providers.compactMap { provider -> (Provider, Window, Double)? in
             guard let window = provider.compactWindow, let fraction = window.fraction else { return nil }
             return (provider, window, fraction)
         }
         var selected = candidates.max { $0.2 < $1.2 }
-        if let best = selected,
+        if let pinned = candidates.first(where: { $0.0.id == pinnedID }) {
+            selected = pinned
+        } else if let best = selected,
            let previous = candidates.first(where: { $0.0.id == previousID && $0.2 == best.2 }) {
             selected = previous
         }
+        // The runner-up, for the island's right side: the fullest of the rest.
+        let runnerUp = islandTrailing == .secondRing
+            ? candidates.filter { $0.0.id != selected?.0.id }.max { $0.2 < $1.2 } : nil
         var state = RingActivity.ContentState(rings: providers.prefix(5).map {
             $0.ring(window: $0.headline, weekly: $0.weekly).compactCopy
         }, compact: selected.map { $0.0.ring(window: $0.1).compactCopy },
-           remainingCount: max(0, providers.count - 5), settings: settings, updatedAt: server.readingDate)
+           remainingCount: max(0, providers.count - 5), settings: settings, updatedAt: server.readingDate,
+           secondary: runnerUp.map { $0.0.ring(window: $0.1).compactCopy },
+           background: background == .backdrop ? nil : background)
 
         // Leave room for ActivityKit attributes within the 4 KB combined limit.
         while let data = try? JSONEncoder().encode(state), data.count > 3_500, !state.rings.isEmpty {
@@ -110,6 +122,44 @@ struct RingReading: Codable, Hashable, Identifiable {
     let weeklyExhausted: Bool
 }
 
+/// What the Live Activity shows either side of its notch. A phone setting.
+enum LiveBackground: String, Codable, CaseIterable {
+    /// The dashboard's own backdrop, as the app wears it.
+    case backdrop
+    /// See-through: the lock screen's frosted glass over the wallpaper.
+    case glass
+
+    static let storageKey = "liveBackground"
+
+    static var stored: LiveBackground {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(LiveBackground.init(rawValue:)) ?? .backdrop
+    }
+}
+
+/// What the Dynamic Island shows on the right of its ring. A phone setting:
+/// the Mac has no island.
+enum IslandTrailing: String, CaseIterable {
+    /// The two fullest rings. With one provider, its percentage instead.
+    case secondRing
+    case percentage
+
+    static let storageKey = "islandTrailing"
+
+    static var stored: IslandTrailing {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(IslandTrailing.init(rawValue:)) ?? .secondRing
+    }
+}
+
+/// Which provider's ring leads the Dynamic Island. A phone setting, like
+/// `IslandTrailing`: unset, the fullest ring does.
+enum IslandProvider {
+    static let storageKey = "islandProvider"
+
+    static var stored: String? {
+        UserDefaults.standard.string(forKey: storageKey).flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
 struct RingActivity: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var rings: [RingReading]
@@ -117,6 +167,15 @@ struct RingActivity: ActivityAttributes {
         var remainingCount: Int
         let settings: PhoneLinkRingSettings
         let updatedAt: Date
+        /// A second ring for the Dynamic Island's right side, in place of the
+        /// percentage. Nil with one provider, or when the phone asks for the
+        /// percentage.
+        var secondary: RingReading? = nil
+        /// What shows either side of the notch. Optional so a Live Activity
+        /// started before there was a choice still decodes: nil is the backdrop.
+        var background: LiveBackground? = nil
+
+        var surface: LiveBackground { background ?? .backdrop }
     }
 
     static func destination(for providerID: String?) -> URL? {
