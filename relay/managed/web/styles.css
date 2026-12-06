@@ -436,6 +436,22 @@ input[role="switch"]:checked::after { transform: translateX(20px); }
   cursor: pointer;
 }
 .file::file-selector-button:hover { background: var(--control-hover); }
+/* A saved key in place of the file field: the field's own capsule, saying
+   so, with the trash at its end. */
+.push-fields div.wide { display: grid; gap: 6px; min-width: 0; }
+.saved-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--target);
+  padding: 0 0 0 16px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.saved-key > .icon { color: var(--ample); }
+.saved-key span { flex: 1; min-width: 0; font-weight: 600; }
+.saved-key .round { background: transparent; }
+.saved-key .round .icon { width: 20px; height: 20px; stroke-width: 2; }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .capsule.destructive { color: var(--critical-text); }
 .capsule.destructive:hover { background: rgba(255, 63, 0, .18); }

@@ -835,6 +835,9 @@ func TestDashboardPushSettings(t *testing.T) {
 		strings.Contains(html, base64.StdEncoding.EncodeToString(saved.Key)[:20]) {
 		t.Fatal("the dashboard must show push on and never the key")
 	}
+	if !strings.Contains(html, `class="saved-key"`) || strings.Contains(html, `type="file"`) {
+		t.Fatal("with a key saved, the page should say so in place of the file field")
+	}
 	// Saving without a file keeps the key; switching off keeps it too.
 	post(map[string]string{"team": "TEAM123456", "keyId": "KEY1234567", "bundle": "com.example.notch"}, nil, 303)
 	if p := store.view().Push; p.Enabled || len(p.Key) == 0 {
@@ -843,6 +846,9 @@ func TestDashboardPushSettings(t *testing.T) {
 	post(map[string]string{"action": "remove"}, nil, 303)
 	if p := store.view().Push; p.Enabled || len(p.Key) != 0 || p.TeamID != "" {
 		t.Fatal("removing the key should clear the push settings")
+	}
+	if html := page(); strings.Contains(html, `class="saved-key"`) || !strings.Contains(html, `type="file"`) {
+		t.Fatal("with no key saved, the page should offer the file field")
 	}
 
 	// A key removed in another window while Apple checks this one stays removed.
