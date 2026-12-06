@@ -260,7 +260,8 @@ it is, but not the providers, readings or reset times inside. The relay
 pushes a change within about a minute. Changes go at high priority at most
 every five minutes, and at low priority in between. A low-priority push every
 minute keeps the time an unchanged activity shows current; iOS doesn't ration
-those. Each push keeps the activity current for 15 minutes. If the Mac goes quiet, the activity goes stale.
+those. The rings carry the Mac's pace ticks while it shows pace. A tick moving
+with the clock isn't a change, so the one-minute push moves it along. Each push keeps the activity current for 15 minutes. If the Mac goes quiet, the activity goes stale.
 
 The dashboard never shows the key again. It stays in the relay's data volume
 with the Mac pairing secrets, and it can push to every app on the

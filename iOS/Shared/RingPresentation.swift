@@ -19,6 +19,8 @@ struct PhoneProviderRing: View {
                      weeklyFraction: ring.weekly?.fraction,
                      weeklyRing: WeeklyRing(rawValue: settings.weeklyRing) ?? .off,
                      bandOverride: ring.window?.bandOverride.flatMap(UsageBand.init(rawValue:)),
+                     paceMarkerFraction: ring.window?.pace,
+                     weeklyPaceMarkerFraction: ring.weekly?.pace,
                      glows: glows)
             .phoneLinkedRingAppearance(settings)
             .scaleEffect(size / NotchLayout.ringDiameter)

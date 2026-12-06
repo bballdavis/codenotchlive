@@ -94,7 +94,7 @@ func TestSealVectors(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, banned := range []string{"tokenHistory", "projects", "customIcon", "account", "Live Activity push",
-			"credits", "fable", "monthly", "summary", "paceMarker", "headlinePace"} {
+			"credits", "fable", "monthly", "summary", "headlinePace", "weeklyPace", "paceSummary"} {
 			if bytes.Contains(plaintext, []byte(banned)) {
 				t.Fatalf("the slim snapshot still carries %q", banned)
 			}
@@ -159,6 +159,51 @@ func TestSlimProviderKeepsOnlyTheWindowsTheActivityDraws(t *testing.T) {
 			t.Fatalf("provider %d kept windows %q, wanted %q", i, got, want)
 		}
 	}
+}
+
+// The pace ticks ride along in the push, but a tick moving with the clock
+// isn't a change: the heartbeat carries it.
+func TestDigestIgnoresPaceTicks(t *testing.T) {
+	snapshot := fixtureSnapshot(t)
+	slim := func(edit func(window map[string]any)) []map[string]json.RawMessage {
+		providers := make([]map[string]json.RawMessage, len(snapshot.Providers))
+		for i, provider := range snapshot.Providers {
+			providers[i] = slimProvider(provider)
+			var windows []map[string]any
+			_ = json.Unmarshal(providers[i]["windows"], &windows)
+			for _, window := range windows {
+				edit(window)
+			}
+			providers[i]["windows"], _ = json.Marshal(windows)
+		}
+		return providers
+	}
+	activity := LiveActivity{IslandTrailing: "secondRing", Background: "backdrop"}
+	base := activityDigest(snapshot, slim(func(map[string]any) {}), activity)
+	if !bytes.Contains(mustJSON(t, slim(func(map[string]any) {})), []byte(`"paceMarker"`)) {
+		t.Fatal("the slim snapshot dropped the pace ticks")
+	}
+	moved := activityDigest(snapshot, slim(func(w map[string]any) {
+		if _, ok := w["paceMarker"]; ok {
+			w["paceMarker"] = 0.9
+		}
+	}), activity)
+	if moved != base {
+		t.Fatal("a pace tick moving counted as a change")
+	}
+	used := activityDigest(snapshot, slim(func(w map[string]any) { w["usedFraction"] = 0.99 }), activity)
+	if used == base {
+		t.Fatal("usage changing didn't count as a change")
+	}
+}
+
+func mustJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func TestPushFitsAPNsLimit(t *testing.T) {

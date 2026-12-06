@@ -24,7 +24,14 @@ extension PhoneLinkSnapshot.Window {
 
     fileprivate var ringLimit: RingReading.Limit {
         .init(label: String(label.prefix(48)), fraction: fraction, resetsAt: resetDate,
-              bandOverride: bandOverride)
+              bandOverride: bandOverride, pace: pace)
+    }
+
+    /// Where the pace tick sits on this window's ring, as the Mac drew it
+    /// when it took the reading. Nil while the Mac doesn't show pace.
+    var pace: Double? {
+        guard let paceMarker, paceMarker.isFinite, (0...1).contains(paceMarker) else { return nil }
+        return paceMarker
     }
 }
 
@@ -106,6 +113,9 @@ struct RingReading: Codable, Hashable, Identifiable {
         let fraction: Double?
         let resetsAt: Date?
         let bandOverride: String?
+        /// The pace tick, 0 to 1 round the ring from the top. Optional so a
+        /// Live Activity started before there were ticks still decodes.
+        var pace: Double? = nil
 
         func percent(remaining: Bool) -> String? {
             fraction.map { (remaining ? Percent.halves(for: $0).left : Percent.text(for: $0)) + "%" }

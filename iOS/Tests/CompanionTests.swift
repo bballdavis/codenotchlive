@@ -58,6 +58,8 @@ final class CompanionTests: XCTestCase {
             XCTAssertEqual(pushed.remainingCount, 1, vector.name)
         }
         let defaults = try pushedState(vectors.cases[0].sealed)
+        // The pace tick reaches the activity's rings, as the Mac draws it.
+        XCTAssertEqual(defaults.rings.first { $0.id == "claude" }?.window?.pace, 0.4)
         XCTAssertEqual(defaults.compact?.id, "grok")
         XCTAssertEqual(defaults.secondary?.id, "codex")
         XCTAssertEqual(defaults.surface, .backdrop)

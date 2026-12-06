@@ -57,7 +57,9 @@ func (s usageSnapshot) phoneJSON() map[string]any {
 var (
 	slimProviderKeys = []string{"id", "displayName", "fidelity", "headlineId", "block", "glyph",
 		"fiveHourId", "weeklyId", "compactWeeklyId", "weeklyExhausted"}
-	slimWindowKeys = []string{"id", "label", "usedFraction", "resetsAt", "bandOverride"}
+	// paceMarker is where the window's pace tick sits on its ring, sent only
+	// while the Mac shows pace.
+	slimWindowKeys = []string{"id", "label", "usedFraction", "resetsAt", "bandOverride", "paceMarker"}
 	// Windows the Live Activity can draw: the headline, the weekly ring and
 	// the two limits the compact ring picks between.
 	slimWindowRefs = []string{"headlineId", "weeklyId", "fiveHourId", "compactWeeklyId"}
@@ -214,10 +216,34 @@ func activityCipher(key []byte) (cipher.AEAD, error) {
 
 // activityDigest says whether a push would show anything new: the providers,
 // ring settings and island settings, but not when the Mac took the reading.
+// Nor where the pace ticks are: they move with the clock, not with usage, and
+// the heartbeat carries them on once a minute.
 func activityDigest(s usageSnapshot, providers []map[string]json.RawMessage, a LiveActivity) [32]byte {
-	data, _ := json.Marshal(map[string]any{"providers": providers, "ringSettings": s.RingSettings,
+	data, _ := json.Marshal(map[string]any{"providers": withoutPace(providers), "ringSettings": s.RingSettings,
 		"islandTrailing": a.IslandTrailing, "pinnedId": a.PinnedID, "background": a.Background})
 	return sha256.Sum256(data)
+}
+
+// withoutPace copies slim providers with their windows' pace ticks taken out.
+func withoutPace(providers []map[string]json.RawMessage) []map[string]json.RawMessage {
+	out := make([]map[string]json.RawMessage, len(providers))
+	for i, provider := range providers {
+		var windows []map[string]json.RawMessage
+		if json.Unmarshal(provider["windows"], &windows) != nil {
+			out[i] = provider
+			continue
+		}
+		for _, window := range windows {
+			delete(window, "paceMarker")
+		}
+		copied := make(map[string]json.RawMessage, len(provider))
+		for key, value := range provider {
+			copied[key] = value
+		}
+		copied["windows"], _ = json.Marshal(windows)
+		out[i] = copied
+	}
+	return out
 }
 
 // buildPush makes the APNs body for one phone's Live Activity. It drops
