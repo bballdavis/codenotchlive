@@ -572,3 +572,17 @@ input[role="switch"]:checked::after { transform: translateX(20px); }
   .sheet[open], .sheet[open]::backdrop, .invite-status .dot { animation: none; }
   .invite-sheet .qr { transition: none; }
 }
+
+/* Time zone: one menu in the field's capsule, saved as soon as it's picked,
+   and a line on how this computer's clock compares. */
+.setting-rule { height: 1px; margin: 0; border: 0; background: var(--rule); }
+.zone-form { display: flex; gap: 8px; margin: 0; }
+.select { position: relative; flex: 1; min-width: 0; }
+.select select { appearance: none; padding-right: 44px; cursor: pointer; }
+.select select:hover { background: var(--control); }
+.select .icon { position: absolute; top: 50%; right: 16px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
+.select option, .select optgroup { background: #1c1c1c; color: var(--text); }
+.zone-compare { color: var(--muted); font-size: 13px; text-wrap: pretty; }
+.zone-compare[data-state="error"] { color: var(--critical-text); }
+.push-checked time { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+time[title] { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }

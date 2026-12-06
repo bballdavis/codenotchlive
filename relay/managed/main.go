@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // the image has no zoneinfo, and the dashboard's time zone needs it
 	"unicode"
 	"unicode/utf8"
 
@@ -33,14 +34,45 @@ import (
 
 //go:embed web/*
 var web embed.FS
-var page = template.Must(template.New("admin.html").Funcs(template.FuncMap{
-	"when": func(t time.Time) string {
-		if t.IsZero() {
-			return "Never"
+var page = template.Must(template.New("admin.html").Funcs(template.FuncMap{"when": when, "city": city}).ParseFS(web, "web/admin.html"))
+
+// city names a time zone the way people say it: America/Chicago is Chicago.
+func city(zone string) string {
+	return strings.ReplaceAll(zone[strings.LastIndex(zone, "/")+1:], "_", " ")
+}
+
+// when writes a time for the dashboard in the zone it's set to, or in UTC
+// while each computer uses its own. The script rewrites it in the browser,
+// where it knows the computer's zone; the instant it rewrites from is the
+// datetime, which is always UTC.
+func when(zone string, t time.Time) template.HTML {
+	if t.IsZero() {
+		return "<time>Never</time>"
+	}
+	location := time.UTC
+	if zone != "" {
+		if loaded, err := time.LoadLocation(zone); err == nil {
+			location = loaded
 		}
-		return t.UTC().Format("Jan 2, 2006 · 15:04 UTC")
-	},
-}).ParseFS(web, "web/admin.html"))
+	}
+	return template.HTML(fmt.Sprintf(`<time datetime="%s" data-when>%s</time>`, t.UTC().Format(time.RFC3339),
+		template.HTMLEscapeString(t.In(location).Format("Jan 2, 2006 · 15:04 MST"))))
+}
+
+// dashboardZone checks a time zone sent from the dashboard: an IANA name the
+// relay knows, or empty for each computer's own. "Local" is refused, since
+// it would be the relay's zone, not anyone's.
+func dashboardZone(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", true
+	}
+	if len(name) > 64 || strings.EqualFold(name, "Local") {
+		return "", false
+	}
+	_, err := time.LoadLocation(name)
+	return name, err == nil
+}
 
 type App struct {
 	Store        *Store
@@ -599,7 +631,8 @@ type Page struct {
 	Macs     []Mac
 	Push     PushView
 	Error    string
-	Settings bool // open the Settings sheet, with any error shown in it
+	Settings bool   // open the Settings sheet, with any error shown in it
+	Zone     string // the time zone times are shown in; empty for each computer's own
 	Invite   string
 	QR       template.URL
 	draft    *PushSettings // push settings as submitted, shown back after a failed save
@@ -627,6 +660,7 @@ func (a *App) adminHandler() http.Handler {
 	mux.HandleFunc("POST /admin/mac", a.adminMac)
 	mux.HandleFunc("POST /admin/revoke", a.adminRevoke)
 	mux.HandleFunc("POST /admin/push", a.adminPush)
+	mux.HandleFunc("POST /admin/timezone", a.adminTimeZone)
 	safe := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.EqualFold(r.Host, a.AdminHost) {
@@ -843,8 +877,41 @@ func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/#settings", http.StatusSeeOther)
 }
 
+// adminTimeZone sets the zone the dashboard shows times in. The script posts
+// it and changes the times in place; without the script, the page comes back
+// with Settings open.
+func (a *App) adminTimeZone(w http.ResponseWriter, r *http.Request) {
+	script := r.Header.Get("Accept") == "application/json"
+	fail := func(message string, status int) {
+		if script {
+			writeJSON(w, status, map[string]string{"error": message})
+		} else {
+			a.show(w, Page{Error: message, Settings: true}, status)
+		}
+	}
+	if parseForm(w, r) != nil {
+		fail("Invalid time zone.", 400)
+		return
+	}
+	zone, ok := dashboardZone(r.PostForm.Get("zone"))
+	if !ok {
+		fail("The relay doesn’t know that time zone.", 400)
+		return
+	}
+	if err := a.Store.update(func(records *Records) error { records.TimeZone = zone; return nil }); err != nil {
+		fail("Could not save the time zone.", 500)
+		return
+	}
+	if script {
+		writeJSON(w, 200, map[string]string{"zone": zone})
+		return
+	}
+	http.Redirect(w, r, "/#settings", http.StatusSeeOther)
+}
+
 func (a *App) show(w http.ResponseWriter, view Page, status int) {
 	records := a.Store.view()
+	view.Zone = records.TimeZone
 	push := records.Push
 	view.Push = PushView{Enabled: push.Enabled, Active: push.active(), HasKey: len(push.Key) > 0,
 		TeamID: push.TeamID, KeyID: push.KeyID, BundleID: push.BundleID, Checked: push.Checked}

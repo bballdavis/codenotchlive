@@ -71,6 +71,9 @@ type Records struct {
 	Phones map[string]Phone
 	Macs   map[string]Mac
 	Push   PushSettings `json:",omitzero"`
+	// TimeZone is the IANA zone the dashboard shows times in. Empty means
+	// each computer's own.
+	TimeZone string `json:",omitempty"`
 }
 
 type Store struct {
@@ -153,7 +156,8 @@ func (s *Store) updateLocked(change func(*Records) error) error {
 }
 
 func (s *Store) cloneLocked() Records {
-	return Records{Phones: maps.Clone(s.records.Phones), Macs: maps.Clone(s.records.Macs), Push: s.records.Push}
+	return Records{Phones: maps.Clone(s.records.Phones), Macs: maps.Clone(s.records.Macs), Push: s.records.Push,
+		TimeZone: s.records.TimeZone}
 }
 
 // linkMac stores a newly paired Mac. Linking a Mac at an address that is already

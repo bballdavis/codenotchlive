@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/web/styles.css">
 <script src="/web/dashboard.js" defer></script>
 </head>
-<body>
+<body data-zone="{{.Zone}}">
 <header class="notch">
   {{- $state := "Relaying readings from the Mac" -}}
   {{- if not .Macs}}{{$state = "Waiting for a Mac"}}{{else if .Push.Active}}{{$state = "Relaying readings and pushing Live Activities"}}{{end}}
@@ -79,7 +79,7 @@
         <li>
           <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
           <div class="record-name"><strong>{{.Name}}</strong><small>iPhone{{if .Activity.Token}} · Live Activity{{end}}</small></div>
-          <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
+          <div class="last-used"><small>Last used</small>{{when $.Zone .LastUsed}}</div>
           <form method="post" action="/admin/revoke" data-confirm="Revoke {{.Name}}? It will need a new pairing code to connect again.">
             <input type="hidden" name="kind" value="phone"><input type="hidden" name="id" value="{{.ID}}">
             <button class="round destructive" aria-label="Revoke access for {{.Name}}" title="Revoke access">
@@ -127,7 +127,7 @@
         <li>
           <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span>
           <div class="record-name"><strong>{{.Name}}</strong><small>Mac</small></div>
-          <div class="last-used"><small>Last used</small><time datetime="{{.LastUsed.Format "2006-01-02T15:04:05Z07:00"}}">{{when .LastUsed}}</time></div>
+          <div class="last-used"><small>Last used</small>{{when $.Zone .LastUsed}}</div>
           <form method="post" action="/admin/revoke" data-confirm="Unlink {{.Name}}? Every paired phone loses access to it.">
             <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
             <button class="round destructive" aria-label="Unlink {{.Name}}" title="Unlink">
@@ -165,6 +165,30 @@
       <p>{{.Error}}</p>
     </div>
     {{end}}
+    <section class="setting" aria-labelledby="time-zone">
+      <div class="setting-head">
+        <h3 id="time-zone">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>
+          Time zone
+        </h3>
+        <span class="badge" id="zone-badge">{{with .Zone}}{{city .}}{{else}}Automatic{{end}}</span>
+      </div>
+      <p class="panel-note" id="zone-note">Times on this page, like when a device was last used. Automatic shows each computer its own time.</p>
+      <form class="zone-form" id="zone-form" method="post" action="/admin/timezone">
+        <div class="select">
+          <select class="field" name="zone" id="zone" aria-labelledby="time-zone" aria-describedby="zone-note zone-compare">
+            <option value=""{{if not .Zone}} selected{{end}}>Automatic: this computer’s</option>
+            {{- with .Zone}}
+            <option value="{{.}}" selected>{{.}}</option>
+            {{- end}}
+          </select>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+        </div>
+        <button class="capsule prominent" id="zone-save">Save</button>
+      </form>
+      <p class="zone-compare" id="zone-compare" aria-live="polite" hidden></p>
+    </section>
+    <hr class="setting-rule">
     <section class="setting" aria-labelledby="push">
       <div class="setting-head">
         <h3 id="push">
@@ -216,7 +240,7 @@
       </form>
       {{if .Push.HasKey}}<form id="push-remove" method="post" action="/admin/push" data-confirm="Delete the APNs key? Push turns off, and Live Activities change only while the app is open.">
         <input type="hidden" name="action" value="remove"></form>{{end}}
-      {{if .Push.Active}}<p class="push-checked"><span class="dot" aria-hidden="true"></span><small>Apple accepted the key on {{when .Push.Checked}}.</small></p>{{end}}
+      {{if .Push.Active}}<p class="push-checked"><span class="dot" aria-hidden="true"></span><small>Apple accepted the key</small>{{when .Zone .Push.Checked}}</p>{{end}}
     </section>
   </div>
 </dialog>

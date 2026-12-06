@@ -315,3 +315,73 @@ func TestBuildNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardTimeZone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "relay.json")
+	store, err := newStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := time.Date(2026, 12, 6, 16, 15, 0, 0, time.UTC)
+	if err := store.update(func(records *Records) error {
+		records.Phones["phone"] = Phone{ID: "phone", Name: "iPhone", LastUsed: used}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app := &App{Store: store, AdminOrigin: "http://127.0.0.1:8795", AdminHost: "127.0.0.1:8795"}
+	admin := app.adminHandler()
+	page := func() string {
+		result := httptest.NewRecorder()
+		admin.ServeHTTP(result, httptest.NewRequest("GET", app.AdminOrigin+"/", nil))
+		return result.Body.String()
+	}
+	post := func(zone string, script bool, origin string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest("POST", app.AdminOrigin+"/admin/timezone", strings.NewReader(url.Values{"zone": {zone}}.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", origin)
+		if script {
+			request.Header.Set("Accept", "application/json")
+		}
+		result := httptest.NewRecorder()
+		admin.ServeHTTP(result, request)
+		return result
+	}
+
+	html := page()
+	if !strings.Contains(html, `<time datetime="2026-12-06T16:15:00Z" data-when>Dec 6, 2026 · 16:15 UTC</time>`) ||
+		!strings.Contains(html, `<body data-zone="">`) || !strings.Contains(html, `id="zone-badge">Automatic<`) {
+		t.Fatal("with no zone set, times should be written in UTC for the script to show in each computer's zone")
+	}
+	if result := post("America/Chicago", false, "https://elsewhere.example"); result.Code != 403 {
+		t.Fatalf("a cross-origin post returned %d", result.Code)
+	}
+	if result := post("America/Chicago", false, app.AdminOrigin); result.Code != 303 || result.Header().Get("Location") != "/#settings" {
+		t.Fatalf("saving a zone returned %d to %q", result.Code, result.Header().Get("Location"))
+	}
+	html = page()
+	if !strings.Contains(html, `data-when>Dec 6, 2026 · 10:15 CST</time>`) || !strings.Contains(html, `<body data-zone="America/Chicago">`) ||
+		!strings.Contains(html, `id="zone-badge">Chicago<`) || !strings.Contains(html, `<option value="America/Chicago" selected>`) {
+		t.Fatal("a saved zone should set the times, the badge and the menu")
+	}
+	for _, zone := range []string{"Mars/Olympus_Mons", "Local", "local", "../../etc/passwd", "/etc/localtime", strings.Repeat("A", 65)} {
+		result := post(zone, true, app.AdminOrigin)
+		var reply map[string]string
+		if result.Code != 400 || json.Unmarshal(result.Body.Bytes(), &reply) != nil || reply["error"] == "" {
+			t.Fatalf("zone %q returned %d: %s", zone, result.Code, result.Body)
+		}
+	}
+	if result := post(" Asia/Kolkata ", true, app.AdminOrigin); result.Code != 200 || !strings.Contains(result.Body.String(), `{"zone":"Asia/Kolkata"}`) {
+		t.Fatalf("the script's save returned %d: %s", result.Code, result.Body)
+	}
+	reopened, err := newStore(path)
+	if err != nil || reopened.view().TimeZone != "Asia/Kolkata" {
+		t.Fatalf("the zone wasn't kept: %v", err)
+	}
+	if result := post("", true, app.AdminOrigin); result.Code != 200 || store.view().TimeZone != "" {
+		t.Fatalf("going back to Automatic returned %d", result.Code)
+	}
+	if html := page(); !strings.Contains(html, "16:15 UTC") {
+		t.Fatal("Automatic should go back to UTC stand-ins")
+	}
+}

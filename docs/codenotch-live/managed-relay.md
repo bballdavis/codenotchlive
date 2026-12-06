@@ -11,10 +11,16 @@ origin. One small container serves both interfaces on separate ports.
 | Device API | CodeNotchLive on an enrolled iPhone | `8080` |
 | Device dashboard | The relay operator, on the relay host's loopback address or through a sign-in proxy over HTTPS | `8081` |
 
-The dashboard lists paired phones and linked Macs with their last-used time
-in UTC. You can add a phone, link a Mac, revoke a phone, or unlink a Mac. Every
+The dashboard lists paired phones and linked Macs with when each was last
+used. You can add a phone, link a Mac, revoke a phone, or unlink a Mac. Every
 phone paired to this relay can choose from its linked Macs. Use separate relay
 instances for separate groups of people or computers.
+
+Times show in the zone chosen under **Time zone** in the dashboard's Settings
+sheet. **Automatic**, the default, shows each computer its own time. With a
+zone chosen, a computer in a different zone sees each time marked with that
+zone, can point at it to see its own time, and Settings says how far apart
+the two are.
 
 The dashboard has no sign-in of its own. The relay refuses to start with a
 dashboard origin other than loopback unless that origin is HTTPS and
