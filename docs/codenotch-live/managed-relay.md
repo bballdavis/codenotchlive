@@ -225,22 +225,23 @@ pushes the change to the phone through Apple Push Notification service
 (APNs), so the Dynamic Island and Lock Screen stay current while the phone
 is locked.
 
-Push is off until you turn it on in the dashboard's **Live Activity push**
-panel. You need the app publisher's APNs key:
+Push is off until you turn it on under **Live Activity push** in the
+dashboard's Settings sheet, which the button on the right of its notch opens.
+You need the app publisher's APNs key:
 
 1. In the Apple Developer account, open **Certificates, Identifiers &
    Profiles → Keys**. Add a key with **Apple Push Notifications service
    (APNs)**, set to **Sandbox & Production**, and download its `.p8` file.
    Apple offers it once. Note its Key ID.
-2. In the panel, enter the Team ID from **Membership details**, the Key ID
+2. In Settings, enter the Team ID from **Membership details**, the Key ID
    and the app's bundle identifier. When `RELAY_APP_ATTEST_APP_ID` is set,
    the relay fills in the team and bundle for you.
 3. Choose the `.p8` file, turn on **Push updates** and select **Save**. The
    relay sends Apple a push for a token that can't exist, in the sandbox and
    in production. Apple answers `BadDeviceToken` only after it accepts the
-   key, team and topic, so the panel reports a wrong key before saving,
-   including one limited to a single environment. Without that answer from
-   both, push stays off.
+   key, team and topic, so Settings reports a wrong key before saving,
+   including one limited to a single environment, and keeps what you
+   entered. Without that answer from both, push stays off.
 
 The phone registers its Live Activity's push token when it starts the
 activity and on each refresh. The relay keeps the registration with the

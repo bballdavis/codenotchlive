@@ -65,7 +65,7 @@ code { font: 13px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text
   width: max-content;
   max-width: calc(100% - 2 * var(--flare) - 8px);
   margin: 0 auto;
-  padding: 12px 28px 15px 22px;
+  padding: 12px 16px 15px 22px;
   background: var(--card);
   border-radius: 0 0 28px 28px;
 }
@@ -79,15 +79,93 @@ code { font: 13px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text
 }
 .notch::before { right: 100%; background: radial-gradient(circle at 0 100%, transparent calc(var(--flare) - .5px), var(--card) var(--flare)); }
 .notch::after { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(var(--flare) - .5px), var(--card) var(--flare)); }
-.ring { width: 34px; height: 34px; flex: none; filter: drop-shadow(0 0 5px rgba(0, 255, 136, .45)); }
-.ring-track, .ring-arc { fill: none; stroke-width: 4.5; }
-.ring-track { stroke: rgba(255, 255, 255, .188); }
-.ring-arc { stroke: var(--ample); stroke-linecap: round; stroke-dasharray: 68 100; }
+/* The mark is the C of Codenotch: a circle with a notch cut in at three
+   o'clock that runs all the way to the centre and rounds off there, drawn by
+   the relay's signal as it runs round. The signal leaves the circle just
+   past 2:30, runs in to the centre, round its tip and back out, and carries
+   on round, its fading tail long enough to write the C. The tail is ten
+   copies of the path, each a shorter dash ending at the same head, so they
+   stack to a fade from the tip. Green while a Mac is linked, and with push
+   on every lap sends a ripple out to the phones. Amber and unhurried while
+   it waits for a Mac. It spins up once on load, on a curve that lands
+   exactly on the lap speed, so it never jerks. */
+.mark {
+  --hue: var(--ample);
+  --lap: 2.4s;
+  --spin: 1.1s;
+  --settle: cubic-bezier(.1, .6, .6, .908); /* ends at the lap's speed: 1.1s for two laps, then 2.4s a lap */
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--hue) 60%, transparent));
+}
+.mark.waiting { --hue: var(--watch); --lap: 4.8s; --settle: cubic-bezier(.1, .6, .6, .954); }
+.mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mark use { fill: none; stroke-width: 3; stroke-linejoin: round; }
+.mark-track { stroke: rgba(255, 255, 255, .13); }
+/* --head is where the signal's tip is along the path, 0 to 100 from the top.
+   It's registered so it animates smoothly; every dash works its offset out from it. */
+@property --head { syntax: "<number>"; inherits: true; initial-value: 0; }
+.mark-trail { animation: chase-in var(--spin) var(--settle) both, chase var(--lap) linear var(--spin) infinite; }
+.mark-trail use {
+  --len: 72;
+  stroke: var(--hue);
+  stroke-opacity: .25;
+  stroke-dasharray: var(--len) calc(100 - var(--len));
+  stroke-dashoffset: calc(var(--len) - var(--head)); /* the dash ends at the tip */
+}
+.mark-trail use:nth-child(2) { --len: 64.8; }
+.mark-trail use:nth-child(3) { --len: 57.6; }
+.mark-trail use:nth-child(4) { --len: 50.4; }
+.mark-trail use:nth-child(5) { --len: 43.2; }
+.mark-trail use:nth-child(6) { --len: 36; }
+.mark-trail use:nth-child(7) { --len: 28.8; }
+.mark-trail use:nth-child(8) { --len: 21.6; }
+.mark-trail use:nth-child(9) { --len: 14.4; }
+.mark-trail use:nth-child(10) { --len: 7.2; }
+.mark-trail .mark-head { --len: 1; stroke-opacity: 1; stroke-linecap: round; }
+.mark.pushing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--hue);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ripple var(--lap) cubic-bezier(.16, 1, .3, 1) var(--spin) infinite;
+}
+.notch.still .mark-trail, .notch.still .mark::after { animation-play-state: paused; }
+@keyframes chase-in { from { --head: -200; } to { --head: 0; } }
+@keyframes chase { from { --head: 0; } to { --head: 100; } }
+@keyframes ripple { 0% { opacity: .75; transform: scale(.3); } 75%, 100% { opacity: 0; transform: scale(1.6); } }
+
 .notch-text { min-width: 0; }
 .notch h1 { font-size: 16px; font-weight: 650; white-space: nowrap; }
-.status { display: flex; align-items: center; gap: 7px; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.counts { display: flex; align-items: center; gap: 14px; margin-top: 3px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.count { display: inline-flex; align-items: center; gap: 5px; }
+.count .icon { width: 15px; height: 15px; stroke-width: 2; color: var(--muted); }
+.count.none { color: var(--muted); }
+.notch-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color .15s, color .15s, transform .15s;
+}
+.notch-button:hover { background: var(--control-hover); color: var(--text); }
+.notch-button:active { transform: scale(.92); }
+.notch-button .icon { width: 20px; height: 20px; stroke-width: 1.9; transition: transform .45s cubic-bezier(.16, 1, .3, 1); }
+.notch-button:hover .icon, .notch-button:focus-visible .icon { transform: rotate(45deg); }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ample); box-shadow: 0 0 6px var(--ample); }
-.status.waiting .dot { background: var(--watch); box-shadow: 0 0 6px var(--watch); }
 
 main {
   display: grid;
@@ -275,8 +353,15 @@ button { font: inherit; }
 .alert .icon { width: 22px; height: 22px; color: var(--critical); }
 .alert p::first-letter { text-transform: uppercase; } /* server messages start lowercase */
 
-/* Push settings: an On/Off badge in the panel head, the switch on a chip, and
-   the credential fields in a two-column grid that folds on narrow screens. */
+/* Settings: one sheet from the notch's button. Each setting opens like a
+   panel, icon and title with its info button and an On/Off badge, then the
+   switch on a chip and the credential fields in a grid that folds when narrow. */
+.settings-sheet { width: min(520px, calc(100% - 32px)); }
+.setting { display: grid; gap: 14px; }
+.setting-head { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.setting-head h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.setting-head h3 .icon { color: var(--muted); }
+.sheet .alert { padding: 12px 14px; background: rgba(255, 63, 0, .12); border-radius: var(--inner-corner); font-size: 14px; }
 .badge {
   margin-left: auto;
   padding: 4px 12px;
@@ -370,11 +455,17 @@ input[role="switch"]:checked::after { transform: translateX(20px); }
   box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
   overflow: auto;
 }
-.sheet::backdrop { background: rgba(4, 22, 29, .64); }
+/* Whatever is behind a sheet blurs away, so the sheet reads as the one thing on screen. */
+.sheet::backdrop {
+  background: rgba(4, 22, 29, .45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
 .sheet[open] { animation: sheet-in .22s cubic-bezier(.16, 1, .3, 1); }
 .sheet[open]::backdrop { animation: fade-in .22s ease-out; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 @keyframes fade-in { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
 .sheet-body { display: grid; gap: 20px; padding: 18px 18px 20px; }
 .sheet-head { display: flex; align-items: center; gap: 12px; }
 .sheet-head h2 { flex: 1; font-size: 19px; font-weight: 650; }
@@ -418,10 +509,11 @@ input[role="switch"]:checked::after { transform: translateX(20px); }
 
 @media (max-width: 560px) {
   :root { --flare: 24px; }
-  .notch { gap: 10px; padding: 10px 20px 13px 16px; border-radius: 0 0 24px 24px; }
-  .ring { width: 30px; height: 30px; }
+  .notch { gap: 10px; padding: 10px 12px 13px 16px; border-radius: 0 0 24px 24px; }
+  .mark { width: 30px; height: 30px; }
   .notch h1 { font-size: 15px; }
-  .status { font-size: 12px; }
+  .counts { gap: 12px; font-size: 12px; }
+  .notch-button { margin-left: 4px; }
   main { width: calc(100% - 24px); margin-top: 24px; gap: 12px; }
   .panel { padding: 16px; }
   /* Chip, name and button stay on one line at the same height; when it was
@@ -440,12 +532,27 @@ input[role="switch"]:checked::after { transform: translateX(20px); }
   .records .last-used small { margin-right: 4px; }
   .records .last-used time { font-size: inherit; line-height: inherit; }
   .records form { grid-area: action; }
-  .sheet-body { padding: 16px 16px 18px; }
+  /* Sheets rise from the bottom edge, full width, as one container. */
+  .sheet {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100% - 16px);
+    margin: auto 0 0;
+    border-radius: var(--panel-corner) var(--panel-corner) 0 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .45);
+  }
+  .sheet[open] { animation-name: sheet-up; animation-duration: .3s; }
+  .sheet-body { padding: 16px 16px 28px; }
   .push-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .capsule, .round, .info, input[role="switch"], input[role="switch"]::after { transition: none; }
+  /* The mark holds still: the signal parked at the top, and a steady halo in
+     place of the ripple while push is on. Colour still says which state. */
+  .mark-trail, .mark::after { animation: none; }
+  .mark-trail { --head: 100; }
+  .mark.pushing::after { opacity: .45; transform: scale(1.32); }
+  .capsule, .round, .info, .notch-button, .notch-button .icon, input[role="switch"], input[role="switch"]::after { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .invite-status .dot { animation: none; }
   .invite-sheet .qr { transition: none; }
 }

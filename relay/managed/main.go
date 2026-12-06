@@ -595,12 +595,14 @@ func pushToken(token string) (string, bool) {
 }
 
 type Page struct {
-	Phones []Phone
-	Macs   []Mac
-	Push   PushView
-	Error  string
-	Invite string
-	QR     template.URL
+	Phones   []Phone
+	Macs     []Mac
+	Push     PushView
+	Error    string
+	Settings bool // open the Settings sheet, with any error shown in it
+	Invite   string
+	QR       template.URL
+	draft    *PushSettings // push settings as submitted, shown back after a failed save
 }
 
 // PushView is what the dashboard shows of the push settings: never the key.
@@ -767,16 +769,16 @@ func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
 		err = r.ParseForm()
 	}
 	if err != nil {
-		a.show(w, Page{Error: "Invalid push settings."}, 400)
+		a.show(w, Page{Error: "Invalid push settings.", Settings: true}, 400)
 		return
 	}
 	if r.PostForm.Get("action") == "remove" {
 		if err := a.Store.update(func(records *Records) error { records.Push = PushSettings{}; return nil }); err != nil {
-			a.show(w, Page{Error: "Could not remove the key."}, 500)
+			a.show(w, Page{Error: "Could not remove the key.", Settings: true}, 500)
 			return
 		}
 		log.Print("Live Activity push is off and its key was removed")
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, "/#settings", http.StatusSeeOther)
 		return
 	}
 	before := a.Store.view().Push
@@ -789,12 +791,12 @@ func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(io.LimitReader(file, 8<<10))
 		file.Close()
 		if err != nil {
-			a.show(w, Page{Error: "Could not read the key file."}, 400)
+			a.show(w, Page{Error: "Could not read the key file.", Settings: true, draft: &next}, 400)
 			return
 		}
 		if len(bytes.TrimSpace(data)) > 0 {
 			if _, err := parseAPNsKey(data); err != nil {
-				a.show(w, Page{Error: err.Error()}, 400)
+				a.show(w, Page{Error: err.Error(), Settings: true, draft: &next}, 400)
 				return
 			}
 			next.Key, next.Checked = data, time.Time{}
@@ -808,7 +810,7 @@ func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
 			cancel()
 		}
 		if err != nil {
-			a.show(w, Page{Error: err.Error() + "."}, 400)
+			a.show(w, Page{Error: err.Error() + ".", Settings: true, draft: &next}, 400)
 			return
 		}
 		next.Checked = time.Now()
@@ -823,11 +825,11 @@ func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if errors.Is(err, errPushChanged) {
-		a.show(w, Page{Error: "The push settings changed in another window while Apple checked the key. Look them over and save again."}, 409)
+		a.show(w, Page{Error: "The push settings changed in another window while Apple checked the key. Look them over and save again.", Settings: true}, 409)
 		return
 	}
 	if err != nil {
-		a.show(w, Page{Error: "Could not save the push settings."}, 500)
+		a.show(w, Page{Error: "Could not save the push settings.", Settings: true, draft: &next}, 500)
 		return
 	}
 	if next.Enabled {
@@ -838,7 +840,7 @@ func (a *App) adminPush(w http.ResponseWriter, r *http.Request) {
 	} else {
 		log.Print("Live Activity push is off")
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/#settings", http.StatusSeeOther)
 }
 
 func (a *App) show(w http.ResponseWriter, view Page, status int) {
@@ -848,6 +850,9 @@ func (a *App) show(w http.ResponseWriter, view Page, status int) {
 		TeamID: push.TeamID, KeyID: push.KeyID, BundleID: push.BundleID, Checked: push.Checked}
 	if view.Push.TeamID == "" && view.Push.BundleID == "" {
 		view.Push.TeamID, view.Push.BundleID = a.DefaultTeam, a.DefaultBundle
+	}
+	if d := view.draft; d != nil {
+		view.Push.Enabled, view.Push.TeamID, view.Push.KeyID, view.Push.BundleID = d.Enabled, d.TeamID, d.KeyID, d.BundleID
 	}
 	for _, phone := range records.Phones {
 		view.Phones = append(view.Phones, phone)

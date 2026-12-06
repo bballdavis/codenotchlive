@@ -762,6 +762,10 @@ func TestDashboardPushSettings(t *testing.T) {
 	fake.answer = func(string, string) (int, string) { return 403, "InvalidProviderToken" }
 	if html := post(fields, settings.Key, 400); !strings.Contains(html, "Apple rejected the key") {
 		t.Fatal("a rejected key should be reported on the page")
+	} else if !strings.Contains(html, `id="settings" aria-labelledby="settings-title" closedby="any" data-open>`) ||
+		!strings.Contains(html, `name="keyId" value="KEY1234567"`) || !strings.Contains(html, `role="switch" checked>`) ||
+		strings.Contains(html, `class="panel alert"`) {
+		t.Fatal("a failed save should reopen Settings with the error in it and the fields as they were sent")
 	}
 	if store.view().Push.Enabled {
 		t.Fatal("push was switched on with a key Apple rejected")

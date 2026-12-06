@@ -22,11 +22,29 @@ document.querySelectorAll('dialog.sheet').forEach(dialog => {
   });
 });
 
-// The info buttons open the matching how-to sheet.
+// The info buttons open the matching how-to sheet, and the notch's button
+// opens Settings.
 document.querySelectorAll('[data-dialog]').forEach(button => {
   const dialog = document.getElementById(button.dataset.dialog);
   button.addEventListener('click', () => dialog.showModal());
 });
+
+// Settings opens again after a save (the relay sends #settings) or with the
+// error from one that failed. The fragment is dropped so a reload doesn't.
+(() => {
+  const settings = document.getElementById('settings');
+  if (!settings) return;
+  if (location.hash === '#settings') history.replaceState(null, '', location.pathname);
+  else if (!settings.hasAttribute('data-open')) return;
+  settings.showModal();
+})();
+
+// The mark only moves while the notch is on screen and the page is visible.
+(() => {
+  const notch = document.querySelector('.notch');
+  if (!notch || !('IntersectionObserver' in window)) return;
+  new IntersectionObserver(([entry]) => notch.classList.toggle('still', !entry.isIntersecting)).observe(notch);
+})();
 
 // Revoking a phone or unlinking a Mac takes effect at once, so ask first.
 document.querySelectorAll('form[data-confirm]').forEach(form => {

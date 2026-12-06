@@ -11,23 +11,43 @@
 </head>
 <body>
 <header class="notch">
-  <svg class="ring" viewBox="0 0 32 32" aria-hidden="true">
-    <circle class="ring-track" cx="16" cy="16" r="12.5"/>
-    <circle class="ring-arc" cx="16" cy="16" r="12.5" pathLength="100" transform="rotate(-90 16 16)"/>
-  </svg>
+  {{- $state := "Relaying readings from the Mac" -}}
+  {{- if not .Macs}}{{$state = "Waiting for a Mac"}}{{else if .Push.Active}}{{$state = "Relaying readings and pushing Live Activities"}}{{end}}
+  <span class="mark{{if not .Macs}} waiting{{else if .Push.Active}} pushing{{end}}" role="img" aria-label="{{$state}}" title="{{$state}}">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <defs><path id="mark-path" pathLength="100" d="M16 3.5A12.5 12.5 0 0 1 26.724 9.578Q27.456 11 25.856 11L16 11A5 5 0 0 0 16 21L25.856 21Q27.456 21 26.724 22.422A12.5 12.5 0 1 1 16 3.5Z"/></defs>
+      <use class="mark-track" href="#mark-path"/>
+      <g class="mark-trail">
+        <use href="#mark-path"/><use href="#mark-path"/><use href="#mark-path"/><use href="#mark-path"/><use href="#mark-path"/>
+        <use href="#mark-path"/><use href="#mark-path"/><use href="#mark-path"/><use href="#mark-path"/><use href="#mark-path"/>
+        <use class="mark-head" href="#mark-path"/>
+      </g>
+    </svg>
+  </span>
   <div class="notch-text">
     <h1>CodeNotchLive Relay</h1>
-    <p class="status{{if not .Macs}} waiting{{end}}">
-      <span class="dot" aria-hidden="true"></span>
-      <span>
-        {{- with len .Macs}}{{.}} {{if eq . 1}}Mac{{else}}Macs{{end}} linked{{else}}No Mac linked yet{{end}} ·
+    <p class="counts">
+      <span class="count{{if not .Macs}} none{{end}}" title="Macs linked">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
+        <span aria-hidden="true">{{len .Macs}}</span>
+      </span>
+      <span class="count{{if not .Phones}} none{{end}}" title="Phones paired">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+        <span aria-hidden="true">{{len .Phones}}</span>
+      </span>
+      <span class="visually-hidden">
+        {{- with len .Macs}}{{.}} {{if eq . 1}}Mac{{else}}Macs{{end}} linked{{else}}No Mac linked yet{{end}},
         {{with len .Phones}}{{.}} {{if eq . 1}}phone{{else}}phones{{end}}{{else}}no phones{{end}} paired</span>
     </p>
   </div>
+  <button type="button" class="notch-button" data-dialog="settings" aria-haspopup="dialog" aria-controls="settings"
+          aria-label="Settings" title="Settings">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+  </button>
 </header>
 
 <main>
-  {{if .Error}}
+  {{if and .Error (not .Settings)}}
   <div class="panel alert" role="alert">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.3v.1"/></svg>
     <p>{{.Error}}</p>
@@ -126,50 +146,69 @@
     {{end}}
   </section>
 
-  <section class="panel" aria-labelledby="push">
-    <div class="panel-head">
-      <h2 id="push">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
-        Live Activity push
-      </h2>
-      <button type="button" class="info" data-dialog="push-help" aria-haspopup="dialog" aria-controls="push-help"
-              aria-label="How to set up push" title="How to set up push">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
-      </button>
-      <span class="badge{{if .Push.Active}} on{{end}}">{{if .Push.Active}}On{{else}}Off{{end}}</span>
-    </div>
-
-    <p class="panel-note">
-      {{- if .Push.Active}}The relay reads each Mac once a minute and pushes changes to running Live Activities, sealed so only the phone can read them.
-      {{- else}}Off: a phone’s Live Activity changes only while CodeNotchLive is open. Turn this on to push updates to locked phones.{{end -}}
-    </p>
-
-    <form class="push-form" id="push-form" method="post" action="/admin/push" enctype="multipart/form-data">
-      <label class="toggle-row">
-        <span><strong>Push updates</strong><small>{{if .Push.Active}}{{with .Push.Live}}{{.}} Live {{if eq . 1}}Activity{{else}}Activities{{end}} registered{{else}}No Live Activities registered yet{{end}}{{else}}Needs an APNs key from the app’s publisher{{end}}</small></span>
-        <input type="checkbox" name="enabled" role="switch"{{if .Push.Enabled}} checked{{end}}>
-      </label>
-      <div class="push-fields">
-        <label><span class="subheading">Team ID</span>
-          <input class="field" name="team" value="{{.Push.TeamID}}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="ABCDE12345"></label>
-        <label><span class="subheading">Key ID</span>
-          <input class="field" name="keyId" value="{{.Push.KeyID}}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="FGHIJ67890"></label>
-        <label class="wide"><span class="subheading">Bundle ID</span>
-          <input class="field" name="bundle" value="{{.Push.BundleID}}" maxlength="155" autocomplete="off" spellcheck="false" placeholder="com.example.codenotchlive"></label>
-        <label class="wide"><span class="subheading">APNs key (.p8)</span>
-          <input class="file" name="key" type="file" accept=".p8">
-          <small>{{if .Push.HasKey}}A key is saved and stays on the relay. Choose a file only to replace it.{{else}}The key stays on the relay; this page never shows it again.{{end}}</small></label>
-      </div>
-      <div class="form-actions">
-        {{if .Push.HasKey}}<button class="capsule destructive" form="push-remove">Remove key</button>{{end}}
-        <button class="capsule prominent">Save</button>
-      </div>
-    </form>
-    {{if .Push.HasKey}}<form id="push-remove" method="post" action="/admin/push" data-confirm="Remove the APNs key? Push turns off, and Live Activities change only while the app is open.">
-      <input type="hidden" name="action" value="remove"></form>{{end}}
-    {{if .Push.Active}}<p class="push-checked"><span class="dot" aria-hidden="true"></span><small>Apple accepted the key on {{when .Push.Checked}}.</small></p>{{end}}
-  </section>
 </main>
+
+<dialog class="sheet settings-sheet" id="settings" aria-labelledby="settings-title" closedby="any"{{if .Settings}} data-open{{end}}>
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <h2 id="settings-title">Settings</h2>
+      <form method="dialog">
+        <button class="round" aria-label="Close" title="Close">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </form>
+    </div>
+    {{if and .Error .Settings}}
+    <div class="alert" role="alert">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.3v.1"/></svg>
+      <p>{{.Error}}</p>
+    </div>
+    {{end}}
+    <section class="setting" aria-labelledby="push">
+      <div class="setting-head">
+        <h3 id="push">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
+          Live Activity push
+        </h3>
+        <button type="button" class="info" data-dialog="push-help" aria-haspopup="dialog" aria-controls="push-help"
+                aria-label="How to set up push" title="How to set up push">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+        </button>
+        <span class="badge{{if .Push.Active}} on{{end}}">{{if .Push.Active}}On{{else}}Off{{end}}</span>
+      </div>
+      <p class="panel-note">
+        {{- if .Push.Active}}The relay reads each Mac once a minute and pushes changes to running Live Activities, sealed so only the phone can read them.
+        {{- else}}Off: a phone’s Live Activity changes only while CodeNotchLive is open. Turn this on to push updates to locked phones.{{end -}}
+      </p>
+
+      <form class="push-form" id="push-form" method="post" action="/admin/push" enctype="multipart/form-data">
+        <label class="toggle-row">
+          <span><strong>Push updates</strong><small>{{if .Push.Active}}{{with .Push.Live}}{{.}} Live {{if eq . 1}}Activity{{else}}Activities{{end}} registered{{else}}No Live Activities registered yet{{end}}{{else}}Needs an APNs key from the app’s publisher{{end}}</small></span>
+          <input type="checkbox" name="enabled" role="switch"{{if .Push.Enabled}} checked{{end}}>
+        </label>
+        <div class="push-fields">
+          <label><span class="subheading">Team ID</span>
+            <input class="field" name="team" value="{{.Push.TeamID}}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="ABCDE12345"></label>
+          <label><span class="subheading">Key ID</span>
+            <input class="field" name="keyId" value="{{.Push.KeyID}}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="FGHIJ67890"></label>
+          <label class="wide"><span class="subheading">Bundle ID</span>
+            <input class="field" name="bundle" value="{{.Push.BundleID}}" maxlength="155" autocomplete="off" spellcheck="false" placeholder="com.example.codenotchlive"></label>
+          <label class="wide"><span class="subheading">APNs key (.p8)</span>
+            <input class="file" name="key" type="file" accept=".p8">
+            <small>{{if .Push.HasKey}}A key is saved and stays on the relay. Choose a file only to replace it.{{else}}The key stays on the relay; this page never shows it again.{{end}}</small></label>
+        </div>
+        <div class="form-actions">
+          {{if .Push.HasKey}}<button class="capsule destructive" form="push-remove">Remove key</button>{{end}}
+          <button class="capsule prominent">Save</button>
+        </div>
+      </form>
+      {{if .Push.HasKey}}<form id="push-remove" method="post" action="/admin/push" data-confirm="Remove the APNs key? Push turns off, and Live Activities change only while the app is open.">
+        <input type="hidden" name="action" value="remove"></form>{{end}}
+      {{if .Push.Active}}<p class="push-checked"><span class="dot" aria-hidden="true"></span><small>Apple accepted the key on {{when .Push.Checked}}.</small></p>{{end}}
+    </section>
+  </div>
+</dialog>
 
 <dialog class="sheet invite-sheet" id="invite-sheet" aria-labelledby="invite-title" closedby="any"{{if .Invite}} open{{end}}>
   <div class="sheet-body">
