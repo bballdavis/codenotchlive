@@ -206,7 +206,7 @@
         {{- else}}Off: a phone’s Live Activity changes only while CodeNotchLive is open. Turn this on to push updates to locked phones.{{end -}}
       </p>
 
-      <form class="push-form" id="push-form" method="post" action="/admin/push" enctype="multipart/form-data">
+      <form class="push-form" id="push-form" method="post" action="/admin/push" enctype="multipart/form-data"{{if .Push.Enabled}} data-enabled{{end}}>
         <label class="toggle-row">
           <span><strong>Push updates</strong><small>{{if .Push.Active}}{{with .Push.Live}}{{.}} Live {{if eq . 1}}Activity{{else}}Activities{{end}} registered{{else}}No Live Activities registered yet{{end}}{{else}}Needs an APNs key from the app’s publisher{{end}}</small></span>
           <input type="checkbox" name="enabled" role="switch"{{if .Push.Enabled}} checked{{end}}>

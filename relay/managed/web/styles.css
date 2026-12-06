@@ -413,6 +413,13 @@ input[role="switch"]::after {
 input[role="switch"]:checked { background: var(--ample); }
 input[role="switch"]:checked::after { transform: translateX(20px); }
 .push-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* With Push updates off there's nothing to set up: the APNs fields fold away
+   as the switch turns off and come back as it turns on. Save goes too, unless
+   switching push off is the change to save. */
+.push-form:not(:has(input[role="switch"]:checked)) .push-fields { display: none; }
+.push-form:not([data-enabled]):not(:has(input[role="switch"]:checked)) .form-actions { display: none; }
+.push-fields, .push-form .form-actions { transition: opacity .2s, translate .2s; }
+@starting-style { .push-fields, .push-form .form-actions { opacity: 0; translate: 0 -6px; } }
 .push-fields label { display: grid; gap: 6px; min-width: 0; }
 .push-fields .wide { grid-column: 1 / -1; }
 .push-fields .field { text-transform: none; }
@@ -568,7 +575,8 @@ input[role="switch"]:checked::after { transform: translateX(20px); }
   .mark-trail, .mark::after { animation: none; }
   .mark-trail { --head: 100; }
   .mark.pushing::after { opacity: .45; transform: scale(1.32); }
-  .capsule, .round, .info, .notch-button, .notch-button .icon, input[role="switch"], input[role="switch"]::after { transition: none; }
+  .capsule, .round, .info, .notch-button, .notch-button .icon, input[role="switch"], input[role="switch"]::after,
+  .push-fields, .push-form .form-actions { transition: none; }
   .sheet[open], .sheet[open]::backdrop, .invite-status .dot { animation: none; }
   .invite-sheet .qr { transition: none; }
 }
