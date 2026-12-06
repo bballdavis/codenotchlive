@@ -124,7 +124,9 @@ struct UsageDashboard: View {
                         }
                     }
                 }
-                .refreshable { await model.refresh(refreshProviders: true) }
+                // The mark hangs just above the card, where the content
+                // comes down to show it.
+                .markRefreshable(markCentre: -23) { await model.refresh(refreshProviders: true) }
                 .onChange(of: model.selectedID) {
                     scroll.scrollTo("usage-card", anchor: atTop ? .top : .bottom)
                 }
@@ -237,7 +239,8 @@ struct UsageDashboard: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
-                .refreshable { await model.refresh(refreshProviders: true) }
+                // The panel starts below the status bar; the mark sits there.
+                .markRefreshable(markCentre: insets.top + 2) { await model.refresh(refreshProviders: true) }
             }
             if !beside {
                 statusArea(nil)

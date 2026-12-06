@@ -93,16 +93,14 @@ struct LiveFreshness: View {
     }
 }
 
-/// The app's mark: the open ring its icon carries in its notch, the gap at
-/// about eleven o'clock.
+/// The app's mark: the notched C the relay dashboard and pull to refresh
+/// draw, held still and in white.
 struct LiveMark: View {
-    var size: CGFloat = 18
+    var size: CGFloat = 20
 
     var body: some View {
-        Circle()
-            .trim(from: 0, to: 0.88)
-            .stroke(.white, style: StrokeStyle(lineWidth: size * 0.15, lineCap: .round))
-            .rotationEffect(.degrees(-105))
+        NotchMarkShape()
+            .stroke(.white, style: StrokeStyle(lineWidth: size * 0.1, lineJoin: .round))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -369,7 +367,7 @@ private struct LiveTile<Content: View>: View {
 }
 
 private struct LiveMarkTile: View {
-    var body: some View { LiveTile { LiveMark(size: 17) } }
+    var body: some View { LiveTile { LiveMark() } }
 }
 
 private struct LiveStatusTile: View {
