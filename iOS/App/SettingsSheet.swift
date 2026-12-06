@@ -259,13 +259,13 @@ struct SettingsSheet: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    LiveDot()
-                    Text("Live")
-                    Text("End").fontWeight(.medium).foregroundStyle(Palette.textSecondary)
+                    LiveDot(color: LiveEnd.ink)
+                        .frame(width: 16, height: 16)
+                    Text("End Live")
                 }
             }
         }
-        .buttonStyle(PanelButtonStyle(prominent: model.liveID == nil))
+        .buttonStyle(PanelButtonStyle(prominent: model.liveID == nil, ending: model.liveID != nil))
         .disabled(!model.canStart && model.liveID == nil)
         .accessibilityLabel(model.liveID == nil ? "Start Live Activity" : "End Live Activity")
     }

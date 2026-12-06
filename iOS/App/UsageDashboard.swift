@@ -534,22 +534,25 @@ struct UsageDashboard: View {
                     }
                     .foregroundStyle(.black)
                 } else {
+                    // Built as Go Live is: what's on the air, then the words.
                     arrangement {
-                        LiveDot()
-                        Text("Live")
-                        Text("End").fontWeight(.medium).foregroundStyle(Palette.textSecondary)
+                        LiveDot(color: LiveEnd.ink)
+                            .frame(width: 16, height: 16)
+                        Text("End Live")
+                            .lineLimit(upright ? 2 : 1)
+                            .frame(width: upright ? 34 : nil)
                     }
-                    .lineLimit(1)
+                    .foregroundStyle(LiveEnd.ink)
                 }
             }
             .font(upright ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
             .multilineTextAlignment(.center)
-            .padding(.leading, upright ? 0 : going ? 12 : 14)
-            .padding(.trailing, upright ? 0 : going ? 16 : 14)
+            .padding(.leading, upright ? 0 : 12)
+            .padding(.trailing, upright ? 0 : 16)
             .padding(.vertical, upright ? 14 : 0)
             .frame(width: upright ? 44 : nil)
             .frame(minHeight: 44)
-            .background(going ? Color.white : Self.chip, in: Capsule())
+            .background(going ? Color.white : LiveEnd.fill, in: Capsule())
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: !upright, vertical: true)
@@ -658,18 +661,28 @@ struct PanelButtonStyle: ButtonStyle {
     var prominent = false
     /// Red words on the dark chip, for Disconnect.
     var destructive = false
+    /// Red words on a red-tinted chip, for End Live.
+    var ending = false
     @Environment(\.isEnabled) private var isEnabled
+
+    private var ink: Color {
+        prominent ? .black : ending ? LiveEnd.ink : destructive ? Palette.critical : Palette.textPrimary
+    }
+
+    private var fill: Color {
+        prominent ? .white : ending ? LiveEnd.fill : Color(white: 0.15)
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(prominent ? Color.black : destructive ? Palette.critical : Palette.textPrimary)
+            .foregroundStyle(ink)
             // Two to a row on a narrow phone: shrink a little rather than wrap.
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(prominent ? Color.white : Color(white: 0.15), in: Capsule())
+            .background(fill, in: Capsule())
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
     }
@@ -690,18 +703,26 @@ struct LiveGlyph: View {
     }
 }
 
+/// End Live's colours: the critical red lifted to read on the dark, over a
+/// chip tinted with it — 5.3:1.
+enum LiveEnd {
+    static let ink = Color(hex: 0xFF6A3D)
+    static let fill = Color(hex: 0x4A1405)
+}
+
 /// The running Live Activity's dot, breathing unless motion is reduced.
 struct LiveDot: View {
+    var color: Color = Palette.ample
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
 
     var body: some View {
         Circle()
-            .fill(Palette.ample)
+            .fill(color)
             .frame(width: 8, height: 8)
             .background {
                 Circle()
-                    .stroke(Palette.ample.opacity(pulsing ? 0 : 0.7), lineWidth: 2)
+                    .stroke(color.opacity(pulsing ? 0 : 0.7), lineWidth: 2)
                     .scaleEffect(pulsing ? 2.4 : 1)
             }
             .onAppear {
