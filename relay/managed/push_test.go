@@ -388,11 +388,11 @@ func TestPusherSendsSealedLiveActivityUpdates(t *testing.T) {
 		t.Fatalf("unexpected sealed payload %s", plaintext)
 	}
 
-	if sent := rig.tick(t, time.Minute); len(sent) != 0 {
+	if sent := rig.tick(t, 30*time.Second); len(sent) != 0 {
 		t.Fatal("an unchanged activity was pushed again before its heartbeat")
 	}
 	rig.setFraction(t, 0.32)
-	if sent := rig.tick(t, time.Minute); len(sent) != 1 || sent[0].Header.Get("apns-priority") != "5" {
+	if sent := rig.tick(t, 30*time.Second); len(sent) != 1 || sent[0].Header.Get("apns-priority") != "5" {
 		t.Fatal("a change within five minutes of a high-priority push should go out at priority 5")
 	}
 	rig.setFraction(t, 0.40)

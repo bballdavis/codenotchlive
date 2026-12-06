@@ -178,7 +178,7 @@
         <span class="badge{{if .Push.Active}} on{{end}}">{{if .Push.Active}}On{{else}}Off{{end}}</span>
       </div>
       <p class="panel-note">
-        {{- if .Push.Active}}The relay reads each Mac once a minute and pushes changes to running Live Activities, sealed so only the phone can read them.
+        {{- if .Push.Active}}The relay reads each Mac every 20 seconds and pushes changes to running Live Activities, sealed so only the phone can read them.
         {{- else}}Off: a phone’s Live Activity changes only while CodeNotchLive is open. Turn this on to push updates to locked phones.{{end -}}
       </p>
 

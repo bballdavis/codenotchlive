@@ -13,7 +13,7 @@ import (
 
 const (
 	pushInterval  = 20 * time.Second // how often the relay reads each Mac with a Live Activity on it
-	pushHeartbeat = 10 * time.Minute // an unchanged activity still gets a push this often, to stay fresh
+	pushHeartbeat = time.Minute      // an unchanged activity still gets a low-priority push this often, so the time it shows stays current
 	pushStale     = 15 * time.Minute // a push keeps the activity current this long
 	urgentGap     = 5 * time.Minute  // at most one high-priority push per activity this often
 	refusalPause  = 5 * time.Minute  // after APNs refuses a push, that phone waits this long
@@ -23,7 +23,8 @@ const (
 var errMacSlots = errors.New("relay is busy")
 
 // Pusher keeps registered Live Activities current while their phones are
-// locked: it reads each Mac once a minute and pushes what changed.
+// locked: it reads each Mac every 20 seconds, pushes what changed, and
+// otherwise moves the time the activity shows on once a minute.
 type Pusher struct {
 	app    *App
 	kick   chan string
@@ -201,7 +202,8 @@ func (p *Pusher) push(ctx context.Context, client *APNs, snapshot usageSnapshot,
 		return
 	}
 	// High priority shows a change at once but spends the activity's budget,
-	// so it is kept for changes and rationed. Heartbeats only move the stale date.
+	// so it is kept for changes and rationed. Heartbeats only move the time
+	// shown and the stale date, at low priority, which iOS doesn't ration.
 	priority := 5
 	if changed && now.Sub(state.urgent) >= urgentGap {
 		priority = 10
@@ -219,6 +221,9 @@ func (p *Pusher) push(ctx context.Context, client *APNs, snapshot usageSnapshot,
 	case err != nil:
 		log.Printf("live activity push for phone %s: %v", phone.ID, err)
 	case result.Status == http.StatusOK:
+		if state.sent.IsZero() {
+			log.Printf("live activity push for phone %s: APNs accepted the first push", phone.ID)
+		}
 		state.digest, state.sent = digest, now
 		if priority == 10 {
 			state.urgent = now
