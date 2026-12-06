@@ -19,8 +19,8 @@
     <true/>
     <key>NSSupportsLiveActivitiesFrequentUpdates</key>
     <true/>
-    <key>CodeNotchKeychainGroup</key>
-    <string>$(CODENOTCH_KEYCHAIN_GROUP)</string>
+    <key>CodeNotchAppGroup</key>
+    <string>$(CODENOTCH_APP_GROUP)</string>
     <key>NSCameraUsageDescription</key>
     <string>Scan a pairing code from your relay dashboard or Codenotch on your Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>

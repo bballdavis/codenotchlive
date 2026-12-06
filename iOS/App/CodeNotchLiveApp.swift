@@ -448,6 +448,9 @@ final class UsageModel {
                 pinnedId: IslandProvider.stored, background: LiveBackground.stored.rawValue,
                 startedAt: Int(ActivityStarts.date(activity.id).timeIntervalSince1970))
             relayPushes = try await relay.registerActivity(registration, connection: connection)
+            #if DEBUG
+            PushTrace.note("registered activity \(activity.id), push \(relayPushes), key \(ActivityKey.status())")
+            #endif
             registered = registered.filter { !$0.hasPrefix(activity.id + ":") }
             registered.insert(mark)
         } catch {

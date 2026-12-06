@@ -8,13 +8,16 @@
          switches this to production. -->
     <key>aps-environment</key>
     <string>development</string>
-    <!-- The app's own group stays first, so it remains the default for the
-         pairing secret. The shared group holds only the Live Activity key,
-         which the widget reads to open sealed relay pushes. -->
+    <!-- The pairing secret, in the app's own Keychain group. -->
     <key>keychain-access-groups</key>
     <array>
         <string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-        <string>$(CODENOTCH_KEYCHAIN_GROUP)</string>
+    </array>
+    <!-- Shared with the Live Activity: the key that opens sealed relay
+         pushes. The widget runs without the Keychain, so it lives here. -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>$(CODENOTCH_APP_GROUP)</string>
     </array>
 </dict>
 </plist>

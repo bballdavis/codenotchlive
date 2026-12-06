@@ -253,7 +253,8 @@ token, so a newer activity's registration stays. If APNs refuses a push for
 another reason, the relay pauses that phone for five minutes.
 
 Each push carries the rings sealed with AES-256-GCM, under a key the phone
-generates for this relay pairing and keeps in its Keychain. The widget opens
+generates for this relay pairing and keeps in the App Group it shares with
+its widget, readable after the first unlock and never backed up. The widget opens
 it on the phone. Apple sees when a push is delivered and roughly how large
 it is, but not the providers, readings or reset times inside. The relay
 pushes a change within about a minute. Changes go at high priority at most

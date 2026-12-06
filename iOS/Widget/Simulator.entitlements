@@ -4,9 +4,9 @@
 <dict>
     <key>application-identifier</key>
     <string>SIMULATOR0.$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-    <key>keychain-access-groups</key>
+    <key>com.apple.security.application-groups</key>
     <array>
-        <string>$(CODENOTCH_KEYCHAIN_GROUP)</string>
+        <string>$(CODENOTCH_APP_GROUP)</string>
     </array>
 </dict>
 </plist>

@@ -101,8 +101,9 @@ Through a [managed relay](managed-relay.md#push-live-activity-updates) with
 push on, the relay also updates the activity while the app is suspended. The
 app starts the activity with an ActivityKit push token and registers it
 with the relay. The registration carries the island settings and a
-per-pairing AES-256 key from the Keychain group the app shares with its
-widget. The relay reads the Mac every 20 seconds and trims the snapshot to the
+per-pairing AES-256 key from a file in the App Group the app shares with its
+widget. The widget that draws a Live Activity can't reach the Keychain, so the
+key isn't kept there. The relay reads the Mac every 20 seconds and trims the snapshot to the
 windows the activity draws. It seals that snapshot with the key and pushes
 `{"sealed": …}` as the activity's content state. When the widget decodes the
 content state, it opens the seal and builds the state with the same

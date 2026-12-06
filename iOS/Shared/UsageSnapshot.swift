@@ -208,7 +208,17 @@ extension RingActivity.ContentState {
                 throw DecodingError.dataCorruptedError(forKey: .sealed, in: container,
                                                        debugDescription: "The sealed state isn't base64.")
             }
-            self = try ActivitySeal.open(data).state
+            do {
+                self = try ActivitySeal.open(data).state
+                #if DEBUG
+                PushTrace.note("opened a sealed state read at \(updatedAt.ISO8601Format())")
+                #endif
+            } catch {
+                #if DEBUG
+                PushTrace.note("couldn't open a sealed state: \(error); key \(ActivityKey.status())")
+                #endif
+                throw error
+            }
             return
         }
         self.init(rings: try container.decode([RingReading].self, forKey: .rings),

@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Security
 
 /// Opens the Live Activity updates a managed relay pushes while the phone is
 /// locked. The relay seals the rings with a key this phone gave it, so APNs
@@ -56,59 +55,80 @@ enum ActivitySeal {
     }
 }
 
-/// The key a relay seals this phone's Live Activity with. One per relay
-/// pairing, kept in a Keychain group the widget shares, and readable once the
-/// phone has been unlocked after starting up, so a locked phone can show pushes.
-enum ActivityKey {
-    private static let service = "com.bballdavis.codenotchlive.activity-key"
-    private static let account = "relay"
-
-    /// The shared Keychain group, from the app's Info.plist. The widget reads
-    /// without naming a group, which searches every group it belongs to.
-    private static var accessGroup: String? {
-        (Bundle.main.object(forInfoDictionaryKey: "CodeNotchKeychainGroup") as? String)
-            .flatMap { $0.isEmpty || $0.contains("$(") ? nil : $0 }
+#if DEBUG
+/// Debug builds only: a line for each sealed update a process decodes, in
+/// Library/Caches/push-trace.log of that process's container, where
+/// `devicectl device copy from` can read it.
+enum PushTrace {
+    static func note(_ line: String) {
+        guard let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        let url = directory.appending(path: "push-trace.log")
+        let entry = Data("\(Date.now.ISO8601Format()) \(Bundle.main.bundleIdentifier ?? "?") \(line)\n".utf8)
+        guard let handle = try? FileHandle(forWritingTo: url) else {
+            try? entry.write(to: url)
+            return
+        }
+        defer { try? handle.close() }
+        if let end = try? handle.seekToEnd(), end < 200_000 { try? handle.write(contentsOf: entry) }
     }
+}
+#endif
 
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
+/// The key a relay seals this phone's Live Activity with: one per relay
+/// pairing, in a file in the App Group the app shares with its widget. The
+/// widget that draws a Live Activity runs without the Keychain (every SecItem
+/// call answers errSecNotAvailable), but it can read the group's container.
+/// The file stays readable once the phone has been unlocked after starting up,
+/// so a locked phone can show pushes, and it isn't backed up.
+enum ActivityKey {
+    /// The key's file, in the App Group named by the target's Info.plist.
+    private static var url: URL? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "CodeNotchAppGroup") as? String,
+              !group.isEmpty, !group.contains("$("),
+              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+        else { return nil }
+        return container.appending(path: "Library/Application Support/CodeNotchLive/activity-key")
     }
 
     static func load() -> SymmetricKey? {
-        var query = query
-        query[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data, data.count == 32 else { return nil }
+        guard let url, let data = try? Data(contentsOf: url), data.count == 32 else { return nil }
         return SymmetricKey(data: data)
     }
 
     /// The current key, made on first use.
     static func loadOrCreate() throws -> SymmetricKey {
         if let key = load() { return key }
+        guard var url else { throw Failure.noGroup }
         let key = SymmetricKey(size: .bits256)
-        var item = query
-        if let accessGroup { item[kSecAttrAccessGroup as String] = accessGroup }
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        item[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw Failure.keychain(status) }
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try key.withUnsafeBytes { Data($0) }
+            .write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
         return key
     }
 
     /// Forgets the key, so the next relay pairing starts with a new one.
     static func remove() {
-        SecItemDelete(query as CFDictionary)
+        if let url { try? FileManager.default.removeItem(at: url) }
     }
 
+    #if DEBUG
+    /// Whether the key is there, for `PushTrace`.
+    static func status() -> String {
+        guard let url else { return "no App Group" }
+        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? "present" : "missing"
+    }
+    #endif
+
     enum Failure: LocalizedError {
-        case keychain(OSStatus)
+        case noGroup
 
         var errorDescription: String? {
             switch self {
-            case .keychain(let status): return "Couldn’t store the Live Activity key (\(status))."
+            case .noGroup: return "Couldn’t store the Live Activity key: the app has no shared container."
             }
         }
     }
