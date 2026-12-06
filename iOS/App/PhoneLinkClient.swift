@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import Security
 
 struct PhoneConnection: Codable {
@@ -109,6 +110,10 @@ final class PhoneLinkClient: NSObject, URLSessionTaskDelegate {
     }
 
     private let session: URLSession
+    /// The address each pairing last answered on, tried first: a wait would
+    /// otherwise sit out its 28 seconds on an address that never answers
+    /// before reaching the one that does.
+    private let answered = OSAllocatedUnfairLock(initialState: [String: String]())
 
     init(configuration: URLSessionConfiguration = .ephemeral) {
         configuration.timeoutIntervalForRequest = 7
@@ -160,10 +165,32 @@ final class PhoneLinkClient: NSObject, URLSessionTaskDelegate {
         }
     }
 
+    /// The Mac's snapshot once it differs from `revision`, or its current one
+    /// after about 20 seconds. An older Codenotch answers at once, without one.
+    func next(_ connection: PhoneConnection, after revision: String) async throws -> UsageSnapshot {
+        let keys = PhoneLinkCrypto.deviceKeys(secret: connection.secret)
+        let response = try await fetch(hosts: connection.hosts, port: connection.port,
+                                       deviceID: connection.deviceID, signature: keys.signature,
+                                       encryption: keys.encryption, path: "/api/v3/snapshot",
+                                       query: "after=\(revision)", method: "GET", body: nil, pairing: false,
+                                       timeout: 28)
+        do {
+            return try JSONDecoder().decode(UsageSnapshot.self, from: response)
+        } catch {
+            throw Failure.invalidResponse
+        }
+    }
+
+    /// `query` is signed with the path; the response is bound to the path alone.
     private func fetch(hosts: [String], port: Int, deviceID: String,
                        signature: CryptoKit.SymmetricKey, encryption: CryptoKit.SymmetricKey,
-                       path: String, method: String, body: Data?, pairing: Bool,
+                       path: String, query: String? = nil, method: String, body: Data?, pairing: Bool,
                        timeout: TimeInterval = 7) async throws -> Data {
+        let uri = query.map { "\(path)?\($0)" } ?? path
+        var hosts = hosts
+        if let last = answered.withLock({ $0[deviceID] }), let index = hosts.firstIndex(of: last), index > 0 {
+            hosts.insert(hosts.remove(at: index), at: 0)
+        }
         for host in hosts {
             let timestamp = String(Int(Date().timeIntervalSince1970))
             let nonce = try PhoneLinkCrypto.randomBytes(count: 16).hexString
@@ -172,6 +199,7 @@ final class PhoneLinkClient: NSObject, URLSessionTaskDelegate {
             components.host = host
             components.port = port
             components.path = path
+            components.percentEncodedQuery = query
             guard let url = components.url else { continue }
             var request = URLRequest(url: url, timeoutInterval: timeout)
             request.httpMethod = method
@@ -188,7 +216,7 @@ final class PhoneLinkClient: NSObject, URLSessionTaskDelegate {
             request.setValue(timestamp, forHTTPHeaderField: "X-CN-Timestamp")
             request.setValue(nonce, forHTTPHeaderField: "X-CN-Nonce")
             request.setValue(PhoneLinkCrypto.signatureHex(key: signature, ts: timestamp,
-                                                         nonce: nonce, method: method, uri: path,
+                                                         nonce: nonce, method: method, uri: uri,
                                                          bodyAsSent: envelope), forHTTPHeaderField: "X-CN-Signature")
 
             let result: (Data, URLResponse)
@@ -209,11 +237,14 @@ final class PhoneLinkClient: NSObject, URLSessionTaskDelegate {
                 ? PhoneLinkCrypto.pairingResponseAAD(ts: timestamp, nonce: nonce, deviceId: deviceID, status: http.statusCode)
                 : PhoneLinkCrypto.responseAAD(ts: timestamp, nonce: nonce, method: method, path: path,
                                               deviceId: deviceID, status: http.statusCode)
+            let opened: Data
             do {
-                return try PhoneLinkCrypto.open(result.0, key: encryption, aad: aad)
+                opened = try PhoneLinkCrypto.open(result.0, key: encryption, aad: aad)
             } catch {
                 throw Failure.invalidResponse
             }
+            answered.withLock { $0[deviceID] = host }
+            return opened
         }
         throw Failure.unavailable
     }

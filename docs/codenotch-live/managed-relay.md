@@ -107,7 +107,7 @@ optional and needs the publisher's APNs key, as
 [Push Live Activity updates](#push-live-activity-updates) describes.
 
 Terminate TLS at your internet-facing reverse proxy and forward only the
-six device routes to the device listener. This Caddy example assumes Caddy
+seven device routes to the device listener. This Caddy example assumes Caddy
 runs on the same host as the Compose ports. Keep the upstream on loopback or
 a private container network. Preserve request methods and paths because the
 iPhone signs them. Keep the Mac's Phone Link port and dashboard port off the
@@ -120,7 +120,7 @@ rings.example.net {
         curves x25519mlkem768 x25519
     }
 
-    @device path /v1/device/enroll /v1/device/sources /v1/device/source /v1/device/snapshot /v1/device/refresh /v1/device/activity
+    @device path /v1/device/enroll /v1/device/sources /v1/device/source /v1/device/snapshot /v1/device/refresh /v1/device/wait /v1/device/activity
     handle @device {
         reverse_proxy 127.0.0.1:8794
     }
@@ -135,7 +135,7 @@ rings.example.net {
 
 This file-provider example uses two hostnames on one Traefik entry point. It
 assumes Traefik and the relay share a Docker network, so drop the host port
-bindings from the Compose file. Only the six device routes reach the device
+bindings from the Compose file. Only the seven device routes reach the device
 listener, and they skip sign-in. The dashboard hostname reaches the admin
 listener only through your sign-in middleware. Set `RELAY_ADMIN_ORIGIN` to
 `https://relay-admin.example.net` for this layout. Generate a token with
@@ -153,7 +153,7 @@ tls:
 http:
   routers:
     codenotchlive-device:
-      rule: Host(`rings.example.net`) && PathRegexp(`^/v1/device/(enroll|sources|source|snapshot|refresh|activity)$`)
+      rule: Host(`rings.example.net`) && PathRegexp(`^/v1/device/(enroll|sources|source|snapshot|refresh|wait|activity)$`)
       entryPoints: [websecure]
       service: codenotchlive-device
       tls:
@@ -220,7 +220,7 @@ the entire admin hostname and restrict it to your operators.
 
 Without push, a phone's Live Activity changes only while CodeNotchLive is
 open, plus the occasional background refresh iOS allows. With push on, the
-relay reads each Mac that has a running Live Activity once a minute. It
+relay reads each Mac that has a running Live Activity every 20 seconds. It
 pushes the change to the phone through Apple Push Notification service
 (APNs), so the Dynamic Island and Lock Screen stay current while the phone
 is locked.

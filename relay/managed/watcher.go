@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	pushInterval  = time.Minute      // how often the relay reads each Mac with a Live Activity on it
+	pushInterval  = 20 * time.Second // how often the relay reads each Mac with a Live Activity on it
 	pushHeartbeat = 10 * time.Minute // an unchanged activity still gets a push this often, to stay fresh
 	pushStale     = 15 * time.Minute // a push keeps the activity current this long
 	urgentGap     = 5 * time.Minute  // at most one high-priority push per activity this often

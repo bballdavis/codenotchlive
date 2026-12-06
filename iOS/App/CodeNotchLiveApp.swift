@@ -17,11 +17,7 @@ struct CodeNotchLiveApp: App {
                         if phase == .background { model.scheduleRefresh() }
                         return
                     }
-                    while !Task.isCancelled {
-                        await model.refresh()
-                        do { try await Task.sleep(for: .seconds(30)) }
-                        catch { return }
-                    }
+                    await model.followWhileActive()
                 }
         }
         .backgroundTask(.appRefresh(UsageModel.refreshID)) {
@@ -152,6 +148,84 @@ final class UsageModel {
         await fetch(connection, refreshProviders: refreshProviders)
     }
 
+    /// What waiting for the Mac's next reading came to.
+    enum Follow: Equatable { case followed, unsupported, failed }
+
+    /// The least time between the starts of two waits. While an agent works,
+    /// the Mac's readings change every couple of seconds; each change would
+    /// otherwise start another wait at once. The relay accepts 64 signed
+    /// requests a phone in any 3 minutes, and one wait in 4 seconds leaves
+    /// room for refreshes. A change after a quiet spell still shows at once.
+    static let followGap: Duration = .seconds(4)
+
+    /// A revision no snapshot has: waiting from it answers at once.
+    static let unknownRevision = String(repeating: "0", count: 32)
+
+    /// Keeps the dashboard on the Mac's readings while the app is open. Each
+    /// wait returns as soon as the Mac's snapshot changes, so a number moves
+    /// here when it moves there. A full refresh — the relay's Mac list, the
+    /// push setting, Live Activity registration — runs first and every five
+    /// minutes. Against a Mac or relay that can't wait, it polls every 30
+    /// seconds as before.
+    func followWhileActive() async {
+        var failures = 0
+        while !Task.isCancelled {
+            await refresh()
+            let refreshed = ContinuousClock.now
+            var outcome = Follow.followed
+            var started = ContinuousClock.now - Self.followGap
+            while !Task.isCancelled, outcome == .followed, ContinuousClock.now - refreshed < .seconds(300) {
+                let gap = Self.followGap - (ContinuousClock.now - started)
+                if gap > .zero {
+                    do { try await Task.sleep(for: gap) } catch { return }
+                }
+                started = ContinuousClock.now
+                outcome = await follow()
+                if outcome == .followed { failures = 0 }
+            }
+            let pause: Duration
+            switch outcome {
+            case .followed: continue
+            case .unsupported: pause = .seconds(30)
+            case .failed:
+                failures += 1
+                pause = .seconds(min(30, 5 << min(failures - 1, 3)))
+            }
+            do { try await Task.sleep(for: pause) } catch { return }
+        }
+    }
+
+    /// Waits for the Mac's next reading and shows it. Runs beside `refresh`,
+    /// so a pull to refresh is never held up by a wait in progress.
+    func follow() async -> Follow {
+        guard !isDemo, let current = connection else { return .unsupported }
+        // Nothing to wait from yet — just paired, or switched Macs: refresh
+        // again shortly rather than at the polling pace.
+        guard let shown = snapshot else { return .failed }
+        // A reading from the cache carries no revision, so the Mac answers
+        // at once with its current one. So does a Codenotch too old to wait,
+        // whose answer then carries none either.
+        let revision = shown.server.revision ?? Self.unknownRevision
+        do {
+            let result = current.relayOrigin != nil
+                ? try await relay.next(current, after: revision)
+                : try await client.next(current, after: revision)
+            let outcome: Follow = result.server.revision == nil ? .unsupported : .followed
+            guard connection?.cacheID == current.cacheID, !isDemo else { return outcome }
+            // A pull to refresh may have shown something newer meanwhile.
+            if let latest = snapshot, latest.server.readingDate > result.server.readingDate { return outcome }
+            record(result, deviceID: current.cacheID)
+            await show(result)
+            message = nil
+            refreshFailed = false
+            return outcome
+        } catch ManagedRelayClient.Failure.unsupported {
+            return .unsupported
+        } catch {
+            return Task.isCancelled ? .followed : .failed
+        }
+    }
+
     private func fetch(_ paired: PhoneConnection, refreshProviders: Bool) async {
         do {
             let result: UsageSnapshot
@@ -177,8 +251,11 @@ final class UsageModel {
                 result = try await client.snapshot(paired, refreshProviders: refreshProviders)
             }
             guard connection?.cacheID == current.cacheID, !isDemo else { return }
-            record(result, deviceID: current.cacheID)
-            await show(result)
+            // A wait may have shown a newer reading while this was in flight.
+            if snapshot.map({ $0.server.readingDate <= result.server.readingDate }) ?? true {
+                record(result, deviceID: current.cacheID)
+                await show(result)
+            }
             message = nil
             refreshFailed = false
             await registerActivities()
@@ -205,7 +282,11 @@ final class UsageModel {
             reading.projects = nil
             return reading
         }
-        let usage = UsageSnapshot(server: result.server, providers: providers,
+        // Without projects and sessions this isn't the revision the Mac
+        // sent; a wait from the cache must not be held up as if it were.
+        var server = result.server
+        server.revision = nil
+        let usage = UsageSnapshot(server: server, providers: providers,
                                   sessions: [], ringSettings: result.ringSettings)
         try? cache.write(usage, deviceID: deviceID)
     }

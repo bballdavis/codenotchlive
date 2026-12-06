@@ -192,8 +192,8 @@ func TestMacRefusalsAreReported(t *testing.T) {
 			w.WriteHeader(tc.status)
 		}))
 		client := newMacClient(nil)
-		_, err := client.request(context.Background(), strings.TrimPrefix(mac.URL, "http://"), randomBytesHex(16),
-			"/api/v3/snapshot", http.MethodGet, nil, make([]byte, 32), false)
+		_, err := client.request(context.Background(), client.HTTP, strings.TrimPrefix(mac.URL, "http://"),
+			randomBytesHex(16), "/api/v3/snapshot", "", http.MethodGet, nil, make([]byte, 32), false)
 		mac.Close()
 		if !errors.Is(err, tc.want) {
 			t.Fatalf("HTTP %d from the Mac gave %v, wanted %v", tc.status, err, tc.want)

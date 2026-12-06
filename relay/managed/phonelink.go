@@ -31,13 +31,21 @@ var (
 type MacClient struct {
 	Networks []netip.Prefix
 	HTTP     *http.Client
+	// Wait carries the requests a Mac holds open until its readings change,
+	// so a phone following along never takes a connection a refresh needs.
+	Wait *http.Client
 }
 
 func newMacClient(networks []netip.Prefix) MacClient {
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return MacClient{Networks: networks, HTTP: &http.Client{
 		Timeout:       29 * time.Second,
 		Transport:     &http.Transport{MaxIdleConns: 16, MaxConnsPerHost: 4, IdleConnTimeout: 30 * time.Second},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		CheckRedirect: noRedirect,
+	}, Wait: &http.Client{
+		Timeout:       29 * time.Second,
+		Transport:     &http.Transport{MaxIdleConns: waitSlots, MaxConnsPerHost: waitSlots, IdleConnTimeout: 30 * time.Second},
+		CheckRedirect: noRedirect,
 	}}
 }
 
@@ -87,7 +95,7 @@ func (c MacClient) pair(ctx context.Context, link string) (Mac, error) {
 	name := "CodeNotchLive Relay"
 	input, _ := json.Marshal(map[string]string{"deviceId": device, "name": name, "platform": "web"})
 	path := "/api/v3/pair"
-	plain, err := c.request(ctx, address, device, path, http.MethodPost, input, code, true)
+	plain, err := c.request(ctx, c.HTTP, address, device, path, "", http.MethodPost, input, code, true)
 	if err != nil {
 		return Mac{}, err
 	}
@@ -117,10 +125,34 @@ func (c MacClient) snapshot(ctx context.Context, mac Mac, refresh bool) ([]byte,
 	if refresh {
 		method, path = http.MethodPost, "/api/v3/refresh"
 	}
-	return c.request(ctx, mac.Address, mac.DeviceID, path, method, nil, mac.Secret, false)
+	return c.request(ctx, c.HTTP, mac.Address, mac.DeviceID, path, "", method, nil, mac.Secret, false)
 }
 
-func (c MacClient) request(ctx context.Context, address, device, path, method string, payload, key []byte, pairing bool) ([]byte, error) {
+// next asks the Mac for its snapshot once its revision differs from after.
+// The Mac holds the request up to 20 seconds, then answers with the current
+// one. A Codenotch from before revisions answers at once.
+func (c MacClient) next(ctx context.Context, mac Mac, after string) ([]byte, error) {
+	host := strings.SplitN(mac.Address, ":", 2)[0]
+	if !c.allowed(host) {
+		return nil, errors.New("Mac is outside the configured network")
+	}
+	client := c.Wait
+	if client == nil {
+		client = c.HTTP
+	}
+	return c.request(ctx, client, mac.Address, mac.DeviceID, "/api/v3/snapshot", "after="+after,
+		http.MethodGet, nil, mac.Secret, false)
+}
+
+// request signs and sends one Phone Link call. The query is part of the
+// signed URI but not of the encryption's associated data, as Codenotch reads
+// them.
+func (c MacClient) request(ctx context.Context, client *http.Client, address, device, path, query, method string,
+	payload, key []byte, pairing bool) ([]byte, error) {
+	uri := path
+	if query != "" {
+		uri += "?" + query
+	}
 	ts, nonce := strconv.FormatInt(time.Now().Unix(), 10), randomBytesHex(16)
 	purpose := ""
 	if pairing {
@@ -152,8 +184,8 @@ func (c MacClient) request(ctx context.Context, address, device, path, method st
 		body = []byte(base64.StdEncoding.EncodeToString(raw))
 	}
 	digest := sha256.Sum256(body)
-	signing := strings.Join([]string{ts, nonce, method, path, hex.EncodeToString(digest[:])}, ".")
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+address+path, bytes.NewReader(body))
+	signing := strings.Join([]string{ts, nonce, method, uri, hex.EncodeToString(digest[:])}, ".")
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+address+uri, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +196,7 @@ func (c MacClient) request(ctx context.Context, address, device, path, method st
 	if pairing {
 		req.Header.Set("Content-Type", "application/codenotch-v3")
 	}
-	reply, err := c.HTTP.Do(req)
+	reply, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("the relay could not reach the Mac")
 	}

@@ -88,6 +88,7 @@ struct ActivityRegistration: Encodable, Equatable {
 final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
     enum Failure: LocalizedError {
         case invite, unavailable, expiredInvite, unauthorized, noMac, macDeclined, invalidResponse, busy, attestation
+        case unsupported
 
         var errorDescription: String? {
             switch self {
@@ -100,6 +101,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
             case .invalidResponse: return "The relay returned an unexpected response."
             case .busy: return "The relay is busy. Try again shortly."
             case .attestation: return "This iPhone couldn’t verify CodeNotchLive for internet pairing. Create a fresh code and try again. If it fails again, the relay’s log says why."
+            case .unsupported: return "The relay doesn’t know this request. Update the relay."
             }
         }
     }
@@ -183,6 +185,14 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         return try JSONDecoder().decode(UsageSnapshot.self, from: await send(request))
     }
 
+    /// The Mac's snapshot once it differs from `revision`, or its current one
+    /// after about 20 seconds. Throws `unsupported` from a relay without it.
+    func next(_ connection: PhoneConnection, after revision: String) async throws -> UsageSnapshot {
+        let request = try signed(connection, path: "wait", method: "POST",
+                                 body: JSONEncoder().encode(["after": revision]))
+        return try JSONDecoder().decode(UsageSnapshot.self, from: await send(request))
+    }
+
     private func makeRequest(_ origin: URL, path: String, method: String, body: Data?) -> URLRequest {
         var request = URLRequest(url: origin.appending(path: "v1/device/\(path)"), timeoutInterval: 31)
         request.httpMethod = method
@@ -223,6 +233,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         case expected: return result.0
         case 401: throw enrollment ? Failure.expiredInvite : Failure.unauthorized
         case 403 where enrollment: throw Failure.attestation
+        case 404, 405: throw Failure.unsupported
         case 409: throw Failure.noMac
         case 424: throw Failure.macDeclined
         case 429: throw Failure.busy

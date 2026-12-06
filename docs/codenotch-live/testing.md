@@ -54,6 +54,7 @@ still works after unlinking the relay and generating a fresh QR code.
 | Touch and hold / Lock Screen | The system renders the multi-ring activity card. |
 | Change a Mac appearance setting | Refresh copies used/remaining, weekly placement, dash and label settings. |
 | Manual refresh | The phone asks the Mac to refresh its providers, then displays the resulting snapshot. |
+| App open on the dashboard, usage changes on the Mac | The phone shows the Mac's new figure within about a second of the Mac, directly or through a managed relay. |
 | Quit or sleep the Mac | The phone retains the last reading and marks it stale when its freshness window expires. |
 | Reopen the iPhone app / wake the Mac | The next successful fetch clears the stale indication for fresh provider readings. |
 | Remove the pairing on the Mac | The old phone credential can no longer fetch; the user can pair again with a fresh QR code. |

@@ -59,9 +59,17 @@ type App struct {
 	// newAPNs builds the APNs client; tests point it at a local server.
 	newAPNs       func(PushSettings) (*APNs, error)
 	upstreamSlots chan struct{}
-	inviteLimit   minuteLimit
-	busyMu        sync.Mutex
-	busy          map[string]bool
+	// waitSlots bounds the waits held open at Macs — one per Mac and
+	// revision, however many phones share it — apart from upstreamSlots so
+	// phones following along never crowd out a refresh.
+	waitSlots chan struct{}
+	waitsMu   sync.Mutex
+	waits     map[string]*sharedWait
+	// macNext waits at a Mac; tests replace it. Nil means Mac.next.
+	macNext     func(ctx context.Context, mac Mac, after string) ([]byte, error)
+	inviteLimit minuteLimit
+	busyMu      sync.Mutex
+	busy        map[string]bool
 }
 
 func (a *App) makeAPNs(settings PushSettings) (*APNs, error) {
@@ -205,7 +213,8 @@ func main() {
 		log.Fatal("cannot open relay state: ", err)
 	}
 	app := &App{Store: store, Mac: newMacClient(networks), DeviceOrigin: device.String(),
-		AdminOrigin: admin.String(), AdminHost: admin.Host, AdminToken: adminToken, Attest: attest, upstreamSlots: make(chan struct{}, 8)}
+		AdminOrigin: admin.String(), AdminHost: admin.Host, AdminToken: adminToken, Attest: attest, upstreamSlots: make(chan struct{}, 8),
+		waitSlots: make(chan struct{}, waitSlots)}
 	if team, bundle, ok := strings.Cut(os.Getenv("RELAY_APP_ATTEST_APP_ID"), "."); ok {
 		app.DefaultTeam, app.DefaultBundle = team, bundle
 	}
@@ -234,6 +243,7 @@ func (a *App) deviceHandler() http.Handler {
 	mux.HandleFunc("PUT /v1/device/source", a.authorized(a.selectSource))
 	mux.HandleFunc("GET /v1/device/snapshot", a.authorized(a.snapshot))
 	mux.HandleFunc("POST /v1/device/refresh", a.authorized(a.snapshot))
+	mux.HandleFunc("POST /v1/device/wait", a.authorized(a.wait))
 	mux.HandleFunc("PUT /v1/device/activity", a.authorized(a.registerActivity))
 	mux.HandleFunc("DELETE /v1/device/activity", a.authorized(a.unregisterActivity))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -414,6 +424,58 @@ func (a *App) snapshot(w http.ResponseWriter, r *http.Request, phone Phone, body
 		return
 	}
 	data, err := a.Mac.snapshot(r.Context(), mac, r.Method == http.MethodPost)
+	a.answerSnapshot(w, phone, mac, data, err)
+}
+
+// waitSlots is how many requests the relay holds open at Macs at once.
+const waitSlots = 32
+
+// wait answers with the Mac's snapshot once it differs from the revision the
+// phone holds, or after about 20 seconds with the current one. It runs beside
+// the phone's other requests, so a pull to refresh is never refused because
+// the phone is already waiting.
+func (a *App) wait(w http.ResponseWriter, r *http.Request, phone Phone, body []byte) {
+	var input struct {
+		After string `json:"after"`
+	}
+	if decodeStrict(body, &input) != nil || !isRevision(input.After) {
+		http.Error(w, "after must be a snapshot revision", 400)
+		return
+	}
+	mac, ok := a.Store.view().Macs[phone.MacID]
+	if !ok {
+		http.Error(w, "select a Mac first", 409)
+		return
+	}
+	release, ok := a.claimUpstream(phone.ID + "/wait")
+	if !ok {
+		http.Error(w, "this phone is already waiting", 429)
+		return
+	}
+	defer release()
+	data, err := a.nextShared(r.Context(), mac, input.After)
+	if errors.Is(err, errRelayBusy) {
+		http.Error(w, err.Error(), 429)
+		return
+	}
+	a.answerSnapshot(w, phone, mac, data, err)
+}
+
+// isRevision reports whether s is a revision as Codenotch writes them: 32
+// lowercase hex digits.
+func isRevision(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) answerSnapshot(w http.ResponseWriter, phone Phone, mac Mac, data []byte, err error) {
 	switch {
 	case errors.Is(err, errMacDeclined):
 		// 424: the relay accepted the phone, but the Mac refused the relay.

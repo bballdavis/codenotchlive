@@ -52,8 +52,23 @@ readings.
 | Request | When the iPhone uses it |
 | --- | --- |
 | `POST /api/v3/pair` | A user scans or pastes the one-time QR link from the Mac. |
-| `GET /api/v3/snapshot` | Opening the app, foreground polling, or an iOS background refresh. |
+| `GET /api/v3/snapshot` | Opening the app, or an iOS background refresh. |
+| `GET /api/v3/snapshot?after=…` | While the app is open: the Mac answers once its snapshot's revision differs, or after 20 seconds. |
 | `POST /api/v3/refresh` | Pull-to-refresh or the explicit refresh button. |
+
+Every snapshot carries `server.revision`, a digest of everything in it except
+`generatedAt`. While the app is open it sends the revision it holds back as
+`?after=`, which is part of the signed URI. The Mac rebuilds the snapshot every
+half second until the revision differs, so the dashboard changes within about
+a second of the Mac's, and the 20-second ceiling keeps `generatedAt` fresh
+while nothing moves. Pace is read on the minute, so the clock alone changes
+the revision at most once a minute. The app starts waits at least 4 seconds
+apart: while an agent works the readings change every couple of seconds, and
+the relay accepts 64 signed requests per phone in any 3 minutes. A managed
+relay passes the same wait through as `POST /v1/device/wait`. Phones waiting
+on one Mac from the same revision share a single wait there, because all relay
+traffic reaches a Mac from one address. Against a Mac or relay without
+revisions the app polls every 30 seconds.
 
 Phone Link v3 authenticates requests and encrypts responses with keys derived
 for the pairing. The phone keeps the connection credential in Keychain. The
@@ -87,7 +102,7 @@ push on, the relay also updates the activity while the app is suspended. The
 app starts the activity with an ActivityKit push token and registers it
 with the relay. The registration carries the island settings and a
 per-pairing AES-256 key from the Keychain group the app shares with its
-widget. The relay reads the Mac once a minute and trims the snapshot to the
+widget. The relay reads the Mac every 20 seconds and trims the snapshot to the
 windows the activity draws. It seals that snapshot with the key and pushes
 `{"sealed": …}` as the activity's content state. When the widget decodes the
 content state, it opens the seal and builds the state with the same
