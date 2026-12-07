@@ -263,8 +263,8 @@ struct UsageDashboard: View {
                 refreshButton
             } else if let connection = model.connection {
                 if connection.relayOrigin != nil {
-                    panelHeading("laptopcomputer", title: Text("Choose a Mac"),
-                                 detail: Text("Select a Mac linked to this relay to see its rings."))
+                    panelHeading("laptopcomputer", title: Text("Choose a computer"),
+                                 detail: Text("Select a computer linked to this relay to see its rings."))
                     VStack(spacing: 10) { macChoices }
                         .buttonStyle(PanelButtonStyle())
                         .font(.subheadline)
@@ -457,12 +457,12 @@ struct UsageDashboard: View {
             dockLines(title: connection.name,
                       detail: model.refreshFailed ? String(localized: "Offline")
                           : connection.relayOrigin != nil && connection.relaySourceID == nil
-                          ? String(localized: "Choose a Mac") : String(localized: "Waiting for a reading"),
+                          ? String(localized: "Choose a computer") : String(localized: "Waiting for a reading"),
                       dot: model.refreshFailed ? Palette.critical : Palette.watch, upright: upright)
         } else {
             // Upright there is room for the state alone.
             dockLines(title: String(localized: "Not paired"),
-                      detail: upright ? String(localized: "Not paired") : String(localized: "Pair to see your Mac’s rings"),
+                      detail: upright ? String(localized: "Not paired") : String(localized: "Pair to see your computer’s rings"),
                       dot: nil, upright: upright)
         }
     }
@@ -580,9 +580,9 @@ struct UsageDashboard: View {
     @ViewBuilder
     private var macChoices: some View {
         if model.relaySources.isEmpty {
-            Text("Link a Mac in the relay dashboard, then refresh.")
+            Text("Link a computer in the relay dashboard, then refresh.")
                 .foregroundStyle(.secondary)
-            Button("Refresh Macs", systemImage: "arrow.clockwise") {
+            Button("Refresh Computers", systemImage: "arrow.clockwise") {
                 Task { await model.refresh() }
             }
             .disabled(model.isBusy)

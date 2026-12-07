@@ -112,7 +112,7 @@ struct SettingsSheet: View {
     @ViewBuilder
     private var connectionDetail: some View {
         if model.isDemo {
-            detailLine(String(localized: "Pair to see your own Mac’s rings"), dot: nil)
+            detailLine(String(localized: "Pair to see your own computer’s rings"), dot: nil)
         } else if let snapshot = model.snapshot {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let status = ReadingStatus(readingDate: snapshot.server.readingDate, now: context.date,
@@ -124,7 +124,7 @@ struct SettingsSheet: View {
         } else if let connection = model.connection {
             detailLine(model.refreshFailed ? String(localized: "Offline")
                        : connection.relayOrigin != nil && connection.relaySourceID == nil
-                       ? String(localized: "Choose a Mac") : String(localized: "Waiting for a reading"),
+                       ? String(localized: "Choose a computer") : String(localized: "Waiting for a reading"),
                        dot: model.refreshFailed ? Palette.critical : Palette.watch)
         } else {
             detailLine(String(localized: "Scan a code from your relay or Codenotch"), dot: nil)
@@ -145,13 +145,13 @@ struct SettingsSheet: View {
         .foregroundStyle(Palette.textSecondary)
     }
 
-    /// The Macs on this relay, the one showing ticked. A tap switches.
+    /// The computers on this relay, the one showing ticked. A tap switches.
     private var macList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsSubheading("Macs on this relay")
+            SettingsSubheading("Computers on this relay")
             VStack(spacing: 0) {
                 if model.relaySources.isEmpty {
-                    Text("Link a Mac in the relay dashboard, then refresh.")
+                    Text("Link a computer in the relay dashboard, then refresh.")
                         .font(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

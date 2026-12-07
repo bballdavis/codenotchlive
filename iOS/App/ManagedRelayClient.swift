@@ -99,11 +99,11 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         var errorDescription: String? {
             switch self {
             case .invite: return "Use a current pairing link from the relay dashboard."
-            case .unavailable: return "Couldn’t reach the relay or the Mac behind it."
+            case .unavailable: return "Couldn’t reach the relay or the computer behind it."
             case .expiredInvite: return "The relay code expired or has already been used. Create a fresh code."
             case .unauthorized: return "The relay rejected this iPhone. Check its access in the relay dashboard."
-            case .noMac: return "Choose a Mac that is linked to this relay."
-            case .macDeclined: return "The Mac declined the relay. Check Phone settings on the Mac, or link it again in the relay dashboard."
+            case .noMac: return "Choose a computer that is linked to this relay."
+            case .macDeclined: return "The computer declined the relay. Check Phone settings in Codenotch on it, or link it again in the relay dashboard."
             case .invalidResponse: return "The relay returned an unexpected response."
             case .busy: return "The relay is busy. Try again shortly."
             case .attestation: return "The relay, or something in front of it, refused to pair this iPhone. Create a fresh code and try again. The details say which one refused."

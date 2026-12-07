@@ -204,14 +204,15 @@ the entire admin hostname and restrict it to your operators.
    select **Copy Link**. In the dashboard, select the plus button next to
    **Computers**, paste this fresh Codenotch link and select **Link**. Repeat
    this step for any other Macs.
-3. In CodeNotchLive, select the Mac. If the list was already open, pull to
-   refresh. Open **Settings → Choose a Mac** in the iPhone app to switch later.
+3. In CodeNotchLive, select the computer. If the list was already open, pull
+   to refresh. Open **Settings → Choose a computer** in the iPhone app to switch
+   later.
 
 The Mac sees a Phone Link entry named **CodeNotchLive Relay**. Revoking a
 phone in the dashboard stops future readings for that installation. Unlinking
 a Mac removes it for every paired phone. The dashboard asks before either one.
 To revoke the relay itself, remove its entry from the Mac's Phone settings.
-CodeNotchLive then reports that the Mac declined the relay. To restore
+CodeNotchLive then reports that the computer declined the relay. To restore
 access, link a fresh Codenotch link the same way. The relay replaces
 the pairing for that Mac address, so phones keep their selected Mac.
 
