@@ -42,10 +42,9 @@ Use demo data for the first visual pass, then repeat with a paired Mac.
 The generated Simulator target has its own Keychain entitlement. Hardware
 uses the normal Xcode provisioning profile.
 
-For a container pass, follow [Local relay](relay.md), verify **Linked to**
-in Mac settings, pair the Simulator, and relaunch the app. A successful
-relaunch should retain the paired connection. Verify that direct pairing
-still works after unlinking the relay and generating a fresh QR code.
+For a relay pass, use a deployed [Managed relay](managed-relay.md) and a
+real iPhone, because the Simulator has no App Attest. Pair the phone, choose
+the Mac, and relaunch the app. A successful relaunch should retain both.
 
 | Check | Expected result |
 | --- | --- |

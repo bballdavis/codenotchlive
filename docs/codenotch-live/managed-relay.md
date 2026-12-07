@@ -27,76 +27,47 @@ dashboard origin other than loopback unless that origin is HTTPS and
 `RELAY_ADMIN_TOKEN` is set. Your sign-in proxy adds that token to each
 dashboard request after the operator signs in.
 
-## Run locally
+## Deploy the relay
 
-Enable **Allow phones on this network** in **Codenotch → Settings → Phone**.
-The relay reads its settings from `relay/.env`, which Git ignores. Keep LAN
-addresses, Apple team IDs and tokens there, never in committed files. For
-Docker Desktop on the same Mac, copy the example from the repository root:
+Run the relay on a host that can reach your Mac over the LAN and that your
+reverse proxy can reach. Enable **Allow phones on this network** in
+**Codenotch → Settings → Phone**. Build the container from `relay/managed`
+with a Compose file kept outside this repository, next to your own hostnames,
+addresses and Apple identifiers:
 
-```sh
-cp relay/.env.example relay/.env
-ipconfig getifaddr en0
+```yaml
+services:
+  relay:
+    build:
+      context: <path to this repository>/relay/managed
+    ports:
+      - "127.0.0.1:8794:8080" # device API
+      - "127.0.0.1:8795:8081" # dashboard
+    environment:
+      RELAY_DEVICE_ORIGIN: https://rings.example.net
+      RELAY_ADMIN_ORIGIN: http://127.0.0.1:8795
+      RELAY_MAC_NETWORKS: 192.168.1.50/32
+      RELAY_APP_ATTEST_APP_ID: <Apple App ID prefix>.<bundle identifier>
+      RELAY_APP_ATTEST_MIN_BUILD: "1"
+    volumes:
+      - state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  state:
 ```
 
-Replace `192.168.1.50` in `relay/.env` with the printed address. Change `en0`
-if another network interface is active. Then start the relay:
+Set `RELAY_DEVICE_ORIGIN` to the public HTTPS hostname used in invitations.
+Set `RELAY_MAC_NETWORKS` to the Mac's private IPv4 address with `/32`. For
+multiple Macs, enter a comma-separated list of private CIDRs. Reserve the
+addresses on your router so they remain stable.
 
-```sh
-docker compose -f relay/managed.compose.yml up --build -d
-```
-
-If the relay and Mac run on different hosts, use the relay host's private IP
-for its bind and origin. Set `RELAY_MAC_NETWORKS` to the Mac's private IPv4
-address with `/32`. For multiple Macs, enter a comma-separated list of
-private CIDRs. Reserve the addresses on your router so they remain stable.
-
-The dashboard opens at [127.0.0.1:8795](http://127.0.0.1:8795/) on the relay host
-by default. From another computer, forward the port over SSH with
-`ssh -L 8795:127.0.0.1:8795 <relay-host>` and open the same address. Local development mode accepts private HTTP from the Debug app,
-including Simulator. Keep it on a trusted network. Invite links, signed
-requests and usage responses can be read on an unencrypted HTTP connection.
-
-## Pair iPhone, then choose a Mac
-
-1. Open the dashboard and select **Add phone**. In CodeNotchLive, select
-   **Pair Device** and scan the dashboard QR code. In Simulator, copy the
-   link from the dashboard into the pairing sheet instead. The link can
-   enroll one installation within five minutes.
-2. On the Mac, open **Codenotch → Settings → Phone → Connect a Phone…** and
-   select **Copy Link**. Paste this fresh Codenotch link under **Macs** in the
-   dashboard and select **Link Mac**. Repeat this step for any other Macs.
-3. In CodeNotchLive, select the Mac. If the list was already open, pull to
-   refresh. Open **Settings → Choose a Mac** in the iPhone app to switch later.
-
-The Mac sees a Phone Link entry named **CodeNotchLive Relay**. Revoking a
-phone in the dashboard stops future readings for that installation. Unlinking
-a Mac removes it for every paired phone. The dashboard asks before either one.
-To revoke the relay itself, remove its entry from the Mac's Phone settings.
-CodeNotchLive then reports that the Mac declined the relay. To restore
-access, paste a fresh Codenotch link under **Macs** again. The relay replaces
-the pairing for that Mac address, so phones keep their selected Mac.
-
-If Codenotch has a [local relay](relay.md) linked, its pairing links point at
-that relay's address instead of the Mac. Include that address in
-`RELAY_MAC_NETWORKS`, or unlink the local relay before copying the link.
-
-## Expose the device API
-
-Switch off local development mode. Set the device origin to the public HTTPS
-hostname used in invitations, and configure the App Attest identity for your
-distributed iOS build. In the relay host's `relay/.env`:
-
-```sh
-RELAY_LOCAL_DEV=0
-RELAY_DEVICE_ORIGIN=https://rings.example.net
-RELAY_DEVICE_BIND=127.0.0.1
-RELAY_MAC_NETWORKS=192.168.1.50/32
-RELAY_APP_ATTEST_APP_ID=<Apple App ID prefix>.<bundle identifier>
-RELAY_APP_ATTEST_MIN_BUILD=1
-```
-
-Then run `docker compose -f relay/managed.compose.yml up --build -d`.
+With this file, the dashboard opens at `http://127.0.0.1:8795/` on the relay
+host. From another computer, forward the port over SSH with
+`ssh -L 8795:127.0.0.1:8795 <relay-host>` and open the same address.
 
 Use the exact App ID prefix from the app's Apple Developer identifier and the
 bundle identifier from the signed build. `RELAY_APP_ATTEST_MIN_BUILD` is the
@@ -111,6 +82,8 @@ CodeNotchLive with App Attest. People running a relay use the publisher's App
 ID. They need no Apple Developer account. Pushing Live Activity updates is
 optional and needs the publisher's APNs key, as
 [Push Live Activity updates](#push-live-activity-updates) describes.
+
+## Expose the device API
 
 Terminate TLS at your internet-facing reverse proxy and forward only the
 seven device routes to the device listener. This Caddy example assumes Caddy
@@ -221,6 +194,26 @@ Authentik supports forward auth with an outpost. Apply the sign-in policy to
 the entire admin hostname and restrict it to your operators.
 [Pocket ID proxy services](https://pocket-id.org/docs/guides/proxy-services),
 [Authentik forward auth](https://docs.goauthentik.io/add-secure-apps/providers/proxy/forward_auth/)
+
+## Pair iPhone, then choose a Mac
+
+1. Open the dashboard and select the plus button next to **Phones**. In
+   CodeNotchLive, select **Pair Device** and scan the dashboard QR code. The
+   link can enroll one installation within five minutes.
+2. On the Mac, open **Codenotch → Settings → Phone → Connect a Phone…** and
+   select **Copy Link**. In the dashboard, select the plus button next to
+   **Computers**, paste this fresh Codenotch link and select **Link**. Repeat
+   this step for any other Macs.
+3. In CodeNotchLive, select the Mac. If the list was already open, pull to
+   refresh. Open **Settings → Choose a Mac** in the iPhone app to switch later.
+
+The Mac sees a Phone Link entry named **CodeNotchLive Relay**. Revoking a
+phone in the dashboard stops future readings for that installation. Unlinking
+a Mac removes it for every paired phone. The dashboard asks before either one.
+To revoke the relay itself, remove its entry from the Mac's Phone settings.
+CodeNotchLive then reports that the Mac declined the relay. To restore
+access, link a fresh Codenotch link the same way. The relay replaces
+the pairing for that Mac address, so phones keep their selected Mac.
 
 ## Push Live Activity updates
 

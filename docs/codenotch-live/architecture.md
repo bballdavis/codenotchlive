@@ -34,7 +34,6 @@ ring arc, percentage formatting, and provider glyphs from `Sources/` into
 the iOS targets. Changes to provider adapters, sign-in, and polling land on
 the Mac through ordinary upstream merges. The iPhone consumes those readings
 without adding a provider SDK, account login, or separate Mac daemon.
-An optional [self-hosted relay](relay.md) forwards the same encrypted traffic.
 The Mac remains the authority for Phone Link pairing and provider readings.
 The [managed relay](managed-relay.md) adds its own phone enrollment, Mac
 selection and private dashboard. It connects to the Mac using the same

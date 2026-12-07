@@ -19,8 +19,7 @@ Dynamic Island.
    in the app, or touch and hold it to open the system’s expanded Island.
 
 To pair the phone to your own dashboard first and reach your Mac away from
-home, use the [Managed relay](managed-relay.md). The simpler
-[Local relay](relay.md) forwards Phone Link on your LAN or VPN.
+home, use the [Managed relay](managed-relay.md).
 
 Use **Try demo rings** to exercise the interface before connecting to a Mac.
 See [Build and test](testing.md) for Xcode and device steps.
