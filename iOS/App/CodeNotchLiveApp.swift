@@ -47,6 +47,12 @@ final class UsageModel {
     /// screen: a message set some other way has none.
     var messageDetails: String? { details?.message == message ? details?.text : nil }
     private var details: (message: String, text: String)?
+    /// The message is a pairing error. It stays until it's closed or another
+    /// pairing starts: the refreshes beside it are about the pairing still in
+    /// place, so they neither replace it nor clear it.
+    private(set) var messageHeld = false
+    /// Pairings waiting for a request in flight to end.
+    private var waitingForIdle: [CheckedContinuation<Void, Never>] = []
     /// The last refresh failed: the reading on screen is the last one that
     /// arrived, and the dock says so.
     private(set) var refreshFailed = false
@@ -86,9 +92,13 @@ final class UsageModel {
     }
 
     func pair(_ text: String) async {
-        guard !isBusy else { return }
+        // A link that opens the app arrives as the refresh on opening starts:
+        // it waits for that to end rather than being dropped.
+        while isBusy { await withCheckedContinuation { waitingForIdle.append($0) } }
         isBusy = true
         defer { finishRequest() }
+        message = nil
+        messageHeld = false
         let invite = try? RelayInvite(text)
         do {
             let name = UIDevice.current.name
@@ -114,14 +124,22 @@ final class UsageModel {
             scheduleRefresh()
             await fetch(paired, refreshProviders: false)
         } catch {
-            report(error, during: invite.map { "Pairing with the relay at \($0.origin.host ?? "?")" } ?? "Pairing with a Mac")
+            report(error, during: invite.map { "Pairing with the relay at \($0.origin.host ?? "?")" } ?? "Pairing with a Mac",
+                   hold: true)
         }
+    }
+
+    /// Closes the message, a held pairing error included.
+    func dismissMessage() {
+        message = nil
+        messageHeld = false
     }
 
     func chooseMac(_ source: RelaySource) async {
         guard !isBusy, var paired = connection, paired.relayOrigin != nil else { return }
         isBusy = true
         defer { finishRequest() }
+        messageHeld = false
         do {
             try await relay.choose(source, connection: paired)
             paired.relaySourceID = source.id
@@ -221,7 +239,7 @@ final class UsageModel {
             if let latest = snapshot, latest.server.readingDate > result.server.readingDate { return outcome }
             record(result, deviceID: current.cacheID)
             await show(result)
-            message = nil
+            settle(nil)
             refreshFailed = false
             return outcome
         } catch ManagedRelayClient.Failure.unsupported {
@@ -249,7 +267,7 @@ final class UsageModel {
                     selectedID = nil
                     await end()
                 }
-                guard sourceID != nil else { message = nil; return }
+                guard sourceID != nil else { settle(nil); return }
                 result = try await relay.snapshot(current, refreshProviders: refreshProviders)
             } else {
                 relayPushes = false
@@ -261,12 +279,12 @@ final class UsageModel {
                 record(result, deviceID: current.cacheID)
                 await show(result)
             }
-            message = nil
+            settle(nil)
             refreshFailed = false
             await registerActivities()
         } catch {
             if !Task.isCancelled {
-                report(error, during: refreshProviders ? "Refreshing the Mac's providers" : "Reading the Mac")
+                settle(error, during: refreshProviders ? "Refreshing the Mac's providers" : "Reading the Mac")
                 refreshFailed = true
             }
         }
@@ -274,6 +292,9 @@ final class UsageModel {
 
     private func finishRequest() {
         isBusy = false
+        let waiting = waitingForIdle
+        waitingForIdle = []
+        waiting.forEach { $0.resume() }
         if pendingManualRefresh {
             pendingManualRefresh = false
             Task { await refresh(refreshProviders: true) }
@@ -320,7 +341,7 @@ final class UsageModel {
         // Demo rings would be overwritten by the relay's real ones.
         await unregisterActivity()
         isDemo = true
-        message = nil
+        dismissMessage()
         refreshFailed = false
         selectedID = "claude"
         await show(.demo)
@@ -340,7 +361,7 @@ final class UsageModel {
             snapshot = nil
             selectedID = nil
             isDemo = false
-            message = nil
+            dismissMessage()
             refreshFailed = false
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
         } catch {
@@ -356,6 +377,7 @@ final class UsageModel {
         guard let snapshot, canStart else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             message = "Enable Live Activities for CodeNotchLive in Settings."
+            messageHeld = false
             return
         }
         let initial = content(snapshot.activityContent(islandTrailing: .stored, pinnedID: IslandProvider.stored,
@@ -388,11 +410,20 @@ final class UsageModel {
         liveID = nil
     }
 
-    /// Shows the error's message, with the full report behind it.
-    private func report(_ error: Error, during action: String, shown: String? = nil) {
+    /// Shows the error's message, with the full report behind it. A held
+    /// message stays until it's closed or another pairing starts.
+    private func report(_ error: Error, during action: String, shown: String? = nil, hold: Bool = false) {
         let text = shown ?? error.localizedDescription
         message = text
+        messageHeld = hold
         details = (text, ErrorReport.text(for: error, during: action, shown: text))
+    }
+
+    /// What a refresh or a wait came to: its error, or nil once the relay or
+    /// the Mac answered. Neither replaces a held pairing error.
+    func settle(_ error: Error?, during action: String = "") {
+        guard !messageHeld else { return }
+        if let error { report(error, during: action) } else { message = nil }
     }
 
     /// A reading is live for five minutes from when the Mac read it, whether

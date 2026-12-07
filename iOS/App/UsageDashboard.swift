@@ -396,7 +396,8 @@ struct UsageDashboard: View {
         .animation(NotchMotion.reading, value: model.message)
     }
 
-    /// The error that used to sit under the notch: by the dock, with a retry.
+    /// The error that used to sit under the notch: by the dock, with a retry,
+    /// or for a pairing error a close button.
     private func banner(_ message: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle")
@@ -408,7 +409,21 @@ struct UsageDashboard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let details = model.messageDetails { ErrorDetailsButton(details: details) }
-            if model.connection != nil || model.isDemo {
+            if model.messageHeld {
+                // A pairing error stays until it's closed: Retry would only
+                // refresh the pairing already in place.
+                Button {
+                    model.dismissMessage()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .frame(width: 40, height: 40)
+                        .background(Self.chip, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            } else if model.connection != nil || model.isDemo {
                 Button("Retry") { Task { await model.refresh(refreshProviders: true) } }
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 14)

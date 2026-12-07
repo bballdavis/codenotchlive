@@ -179,6 +179,34 @@ final class CompanionTests: XCTestCase {
         XCTAssertTrue(ManagedRelayClient.Failure.attestation.errorDescription?.contains("fresh code") == true)
     }
 
+    @MainActor
+    func testPairingErrorStaysUntilClosedWhileRefreshesComeAndGo() async {
+        let model = UsageModel()
+        // Not a pairing link, so pairing fails without the network.
+        await model.pair("not a pairing link")
+        let shown = model.message
+        XCTAssertNotNil(shown)
+        XCTAssertTrue(model.messageHeld)
+        // Refreshes beside it, on the pairing still in place, neither clear it nor replace it.
+        model.settle(nil)
+        XCTAssertEqual(model.message, shown)
+        model.settle(ManagedRelayClient.Failure.unavailable, during: "Reading the Mac")
+        XCTAssertEqual(model.message, shown)
+        XCTAssertTrue(model.messageDetails?.contains("While: Pairing with a Mac") == true, model.messageDetails ?? "")
+        // Once it's closed, refreshes speak again.
+        model.dismissMessage()
+        XCTAssertNil(model.message)
+        model.settle(ManagedRelayClient.Failure.unavailable, during: "Reading the Mac")
+        XCTAssertEqual(model.message, ManagedRelayClient.Failure.unavailable.errorDescription)
+        XCTAssertFalse(model.messageHeld)
+        model.settle(nil)
+        XCTAssertNil(model.message)
+        // A new pairing starts clean and holds its own error.
+        await model.pair("still not a pairing link")
+        XCTAssertTrue(model.messageHeld)
+        model.dismissMessage()
+    }
+
     func testLiveCardShowsTheFullestThreeAndCountsTheRest() {
         let snapshot = sample([provider("a", fraction: 0.6), provider("b", fraction: 0.2),
                                provider("c", fraction: 0.9), provider("d", fraction: 0.4),
