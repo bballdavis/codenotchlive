@@ -15,8 +15,8 @@ struct CodeNotchLiveActivity: Widget {
                 .widgetURL(RingActivity.destination(for: context.state.compact?.id))
         } dynamicIsland: { context in
             DynamicIsland {
-                // The lock screen's card, filling the island: the notch hangs
-                // from the island's rim with the camera in its top.
+                // The lock screen's card, under the camera's row: the notch
+                // hangs from the island's own black, on the backdrop.
                 DynamicIslandExpandedRegion(.bottom) {
                     LiveNotchCard(state: context.state, stale: context.isStale, place: .island)
                 }

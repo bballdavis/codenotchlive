@@ -136,7 +136,8 @@ struct RingReading: Codable, Hashable, Identifiable {
 enum LiveBackground: String, Codable, CaseIterable {
     /// The dashboard's own backdrop, as the app wears it.
     case backdrop
-    /// See-through: the lock screen's frosted glass over the wallpaper.
+    /// See-through: the lock screen's frosted glass over the wallpaper. The
+    /// island keeps the backdrop, as it's black behind.
     case glass
 
     static let storageKey = "liveBackground"

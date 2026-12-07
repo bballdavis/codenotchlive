@@ -130,7 +130,7 @@ enum LiveNotchMetrics {
     static let ring: CGFloat = 28
     /// The notch's black above and below the rings.
     static let inset: CGFloat = 7
-    /// The backdrop under the notch, on the lock screen.
+    /// The surface under the notch.
     static let below: CGFloat = 6
     /// A ring to its reading.
     static let readingGap: CGFloat = 5
@@ -172,9 +172,10 @@ enum LiveNotchMetrics {
 /// centred in the part below the band, each ring with its percentage beside
 /// it, then a green dot while the reading is live, or its age once it isn't.
 ///
-/// The island draws the same card. Its band is the island's own: the black
-/// rim the system keeps inside the island's edge, above the camera's row,
-/// which is above the region the island gives this.
+/// The island draws the same card, always on the backdrop. Its band is the
+/// island's own black above the region it gives this: its rim and the
+/// camera's row, so the camera stays out of the notch and the notch hangs
+/// no deeper than on the lock screen.
 struct LiveNotchCard: View {
     enum Place {
         case lockScreen
@@ -196,49 +197,43 @@ struct LiveNotchCard: View {
     private typealias Metrics = LiveNotchMetrics
 
     /// Where the lock screen and the island differ: on the island the band
-    /// and the camera's row are above the region this is drawn in, and the
-    /// system's rim runs down its sides and along its bottom too.
+    /// is above the region this is drawn in, and the system's rim runs down
+    /// its sides and along its bottom.
     private struct Geometry {
-        /// The card's top edge, above the region this is drawn in.
+        /// The band's top edge, above the region this is drawn in.
         var above: CGFloat = 0
         /// The band's bottom edge, where the flare starts.
-        var bandBottom: CGFloat = LiveNotchCard.band
-        /// Kept clear at either side.
-        var sideInset: CGFloat = 0
-        /// The region's top to a full-size ring's.
-        var ringTop: CGFloat
-        /// The notch's bottom edge to the card's.
-        var bottomPad: CGFloat
-        /// The island's notch never comes in narrower than the camera it holds.
-        var minimumBody: CGFloat = 0
-        var emptyHeight: CGFloat
+        var bandBottom: CGFloat
+        /// The island's rim, kept clear at either side and along the bottom.
+        var rim: CGFloat = 0
         var fallbackWidth: CGFloat
 
-        /// The notch's bottom edge: a ring's inset under the rings.
+        /// The region's top to a full-size ring's: the notch's inset below
+        /// the band.
+        var ringTop: CGFloat { bandBottom + Metrics.inset }
+        /// The notch's bottom edge: the same inset under the rings.
         var notchBottom: CGFloat { ringTop + Metrics.ring + Metrics.inset }
+        /// The notch's bottom edge to the card's: a strip of the surface, and
+        /// the rim under it.
+        var bottomPad: CGFloat { Metrics.below + rim }
     }
 
     private static func geometry(_ place: Place) -> Geometry {
         switch place {
         case .lockScreen, .preview:
-            // The rings in the middle of the notch's part below the band.
-            return Geometry(ringTop: band + Metrics.inset, bottomPad: Metrics.below,
-                            emptyHeight: band + 2 * Metrics.inset + Metrics.ring + Metrics.below,
-                            fallbackWidth: 360)
+            return Geometry(bandBottom: band, fallbackWidth: 360)
         case .island:
-            // The camera's row is already black above the rings; the rim
-            // covers the first 13pt of the bottom padding.
-            return Geometry(above: cameraRow, bandBottom: band - cameraRow, sideInset: band,
-                            ringTop: 4, bottomPad: band + Metrics.below, minimumBody: 150,
-                            emptyHeight: 52, fallbackWidth: 400)
+            // The island's rim and the camera's row are black already: they
+            // are the band, and the notch hangs from the region's top.
+            return Geometry(above: cameraRow, bandBottom: 0, rim: band, fallbackWidth: 400)
         }
     }
 
     /// The height, which the lock screen and the island size the card to: the
     /// notch keeps its depth at any width, and the rings shrink inside it.
+    /// Without rings, the word sits where they would.
     static func height(_ state: RingActivity.ContentState, width: CGFloat, place: Place) -> CGFloat {
         let geometry = geometry(place)
-        guard !state.rings.isEmpty else { return geometry.emptyHeight }
         return geometry.notchBottom + geometry.bottomPad
     }
 
@@ -284,9 +279,6 @@ struct LiveNotchCard: View {
         var statusWidth: CGFloat
         var scale: CGFloat
         var bodyWidth: CGFloat
-        /// The notch's ends to the row, wider than `edge` when the notch is
-        /// held open for the island's camera.
-        var lead: CGFloat
     }
 
     private static func row(_ state: RingActivity.ContentState, stale: Bool, width: CGFloat, place: Place,
@@ -318,13 +310,10 @@ struct LiveNotchCard: View {
             ? Metrics.dot
             : LiveFreshness.ageSamples().map { Metrics.textWidth($0, size: Metrics.age) }.max() ?? 0
         let fixed = 2 * Metrics.edge + Metrics.between + statusWidth
-        let room = width - 2 * (geometry.sideInset + Metrics.flare + Metrics.margin)
+        let room = width - 2 * (geometry.rim + Metrics.flare + Metrics.margin)
         let scale = min(1, max(0.5, (room - fixed) / max(cellsWidth, 1)))
-        let natural = fixed + cellsWidth * scale
-        let bodyWidth = max(natural, geometry.minimumBody)
         return Row(cells: cells, more: shown.more, chipWidth: chipWidth, cellsWidth: cellsWidth, isLive: isLive,
-                   statusWidth: statusWidth, scale: scale, bodyWidth: bodyWidth,
-                   lead: Metrics.edge + (bodyWidth - natural) / 2)
+                   statusWidth: statusWidth, scale: scale, bodyWidth: fixed + cellsWidth * scale)
     }
 
     var body: some View {
@@ -343,23 +332,17 @@ struct LiveNotchCard: View {
         let geometry = Self.geometry(place)
         let row = Self.row(state, stale: stale, width: width, place: place)
         let ring = Metrics.ring * row.scale
-        // On the island the surface reaches up through the camera's row, and
-        // a shade past the edge.
-        let reach = geometry.above > 0 ? geometry.above + 8 : 0
+        let bandTop = -(geometry.above + NotchLayout.bezelBleed)
         return ZStack(alignment: .top) {
             LiveSurface(background: state.surface, place: place)
-                .frame(width: width, height: height + reach)
-                .offset(y: -reach)
-            if place != .island {
-                Palette.notch
-                    .frame(width: width, height: Self.band + NotchLayout.bezelBleed)
-                    .offset(y: -NotchLayout.bezelBleed)
-            }
+                .frame(width: width, height: height)
+            Palette.notch
+                .frame(width: width, height: geometry.bandBottom - bandTop)
+                .offset(y: bandTop)
             if state.rings.isEmpty {
-                let top = max(geometry.bandBottom, 0)
                 LiveEmptyReading()
-                    .frame(width: width, height: height - top)
-                    .offset(y: top)
+                    .frame(width: width, height: height - geometry.bandBottom - geometry.rim)
+                    .offset(y: geometry.bandBottom)
             } else {
                 notch(bodyWidth: row.bodyWidth, geometry: geometry)
                 contents(row, ring: ring)
@@ -375,7 +358,7 @@ struct LiveNotchCard: View {
     private func contents(_ row: Row, ring: CGFloat) -> some View {
         let scale = row.scale
         return HStack(spacing: 0) {
-            Color.clear.frame(width: row.lead, height: 1)
+            Color.clear.frame(width: Metrics.edge, height: 1)
             HStack(spacing: Metrics.spacing * scale) {
                 ForEach(row.cells) { cell in
                     HStack(spacing: Metrics.readingGap * scale) {
@@ -441,21 +424,20 @@ struct LiveNotchCard: View {
     }
 }
 
-/// What shows either side of the notch: the app's backdrop, or glass.
+/// What shows either side of the notch: the app's backdrop, or glass on the
+/// lock screen. The island is always black, with nothing behind it for glass
+/// to show, so it keeps the backdrop.
 private struct LiveSurface: View {
     let background: LiveBackground
     let place: LiveNotchCard.Place
 
     var body: some View {
         switch (background, place) {
-        case (.backdrop, _):
+        case (.backdrop, _), (_, .island):
             DashboardBackdrop()
         case (.glass, .lockScreen):
             // The system's own glass, behind a clear card.
             Color.clear
-        case (.glass, .island):
-            // The island is opaque, so its glass is drawn: a frosted grey.
-            LinearGradient(colors: [Color(white: 0.26), Color(white: 0.14)], startPoint: .top, endPoint: .bottom)
         case (.glass, .preview):
             // Settings frosts the backdrop, standing in for a wallpaper.
             DashboardBackdrop()
