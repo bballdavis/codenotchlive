@@ -33,9 +33,63 @@ struct PhoneProviderRing: View {
         let term = settings.showsRemaining ? "remaining" : "used"
         let reading = ring.window?.percent(remaining: settings.showsRemaining)
             .map { "\($0) \(term)" } ?? "Usage unavailable"
-        return "\(ring.name), \(reading)\(isStale || ring.stale ? ", stale" : "")"
+        let weekly = ring.liveReading(settings).weekly.map { ", \(ring.weekly?.label ?? "Weekly") \($0)" } ?? ""
+        return "\(ring.name), \(reading)\(weekly)\(isStale || ring.stale ? ", stale" : "")"
     }
 
+}
+
+/// A percentage with the weekly one under it, smaller and grey: the Live
+/// Activity's reading beside each ring, and the dashboard's under it.
+///
+/// Set by their figures rather than their line boxes. A percentage has no
+/// descenders, so `gap` is the space between the two rows of figures, and
+/// trimmed, the pair takes only the height its figures do.
+struct ReadingStack: View {
+    let headline: String
+    let weekly: String?
+    let headlineSize: CGFloat
+    let weeklySize: CGFloat
+    let gap: CGFloat
+    var headlineColor: Color = .white
+    var alignment: HorizontalAlignment = .leading
+    /// Cut to its figures above and below, to be centred beside a ring.
+    var trimmed = false
+
+    static let weeklyColor = LiveFreshness.ageColor
+
+    static func font(_ size: CGFloat) -> UIFont {
+        .monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+    }
+
+    /// Its figures' height: the headline's capitals, and with a weekly line
+    /// the gap and its capitals under them.
+    static func figureHeight(headlineSize: CGFloat, weeklySize: CGFloat?, gap: CGFloat) -> CGFloat {
+        font(headlineSize).capHeight + (weeklySize.map { gap + font($0).capHeight } ?? 0)
+    }
+
+    var body: some View {
+        let top = Self.font(headlineSize)
+        let bottom = Self.font(weeklySize)
+        let last = weekly == nil ? top : bottom
+        // The headline's baseline to the weekly's capitals is the gap.
+        let spacing = gap - (top.lineHeight - top.ascender) - (bottom.ascender - bottom.capHeight)
+        VStack(alignment: alignment, spacing: spacing) {
+            Text(headline)
+                .font(.system(size: headlineSize, weight: .semibold).monospacedDigit())
+                .foregroundStyle(headlineColor)
+            if let weekly {
+                Text(weekly)
+                    .font(.system(size: weeklySize, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Self.weeklyColor)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .contentTransition(.numericText())
+        .padding(.top, trimmed ? -(top.ascender - top.capHeight) : 0)
+        .padding(.bottom, trimmed ? -(last.lineHeight - last.ascender) : 0)
+    }
 }
 
 extension View {
@@ -50,12 +104,11 @@ extension View {
 }
 
 extension RingReading {
-    /// What sits beside the ring on a Live Activity, as `ProviderReading` words
-    /// it: the headline percentage, with the weekly one under it while the
-    /// weekly ring is drawn; dimmed once the window is spent and the ring
-    /// counts down.
+    /// What sits beside the ring on a Live Activity: the headline percentage,
+    /// with the weekly one under it whenever there's one apart from the
+    /// headline; dimmed once the window is spent and the ring counts down.
     func liveReading(_ settings: PhoneLinkRingSettings) -> (headline: String, weekly: String?, isDimmed: Bool) {
-        let weeklyText = settings.showsWeeklyReading && settings.weeklyRing != "off" && window?.fraction != nil
+        let weeklyText = window?.fraction != nil && weekly != window
             ? weekly?.percent(remaining: settings.showsRemaining) : nil
         let headline = window?.percent(remaining: settings.showsRemaining) ?? "—"
         let dimmed = settings.showsRemaining && fullness >= 1
@@ -143,11 +196,12 @@ enum LiveNotchMetrics {
     /// The last provider to how fresh the reading is.
     static let between: CGFloat = 12
     static let dot: CGFloat = 7
-    /// Font sizes: the percentage alone, the percentage over the weekly one,
-    /// the weekly one, the count of the rest, and the age.
+    /// Font sizes: the percentage, the weekly one under it, the count of the
+    /// rest, and the age. The two percentages' figures, with `weeklyGap`
+    /// between them, stand 23pt tall, inside the ring's 28.
     static let headline: CGFloat = 17
-    static let pairedHeadline: CGFloat = 15
-    static let weekly: CGFloat = 10.5
+    static let weekly: CGFloat = 11
+    static let weeklyGap: CGFloat = 3
     static let chip: CGFloat = 13
     static let age: CGFloat = 13
     /// The flare out of the band and the end corners: the app's curve, cut to
@@ -170,7 +224,8 @@ enum LiveNotchMetrics {
 /// alike: the top of the dashboard in miniature. A black band along the top
 /// edge, and the notch hanging from it in the app's own curve. In the notch,
 /// centred in the part below the band, each ring with its percentage beside
-/// it, then a green dot while the reading is live, or its age once it isn't.
+/// it and the weekly one under that, then a green dot while the reading is
+/// live, or its age once it isn't.
 ///
 /// The island draws the same card, always on the backdrop. Its band is the
 /// island's own black above the region it gives this: its rim and the
@@ -290,9 +345,8 @@ struct LiveNotchCard: View {
             let text = reading.liveReading(state.settings)
             var textWidth: CGFloat = 0
             if readings {
-                let headline = Metrics.textWidth(text.headline,
-                                                 size: text.weekly == nil ? Metrics.headline : Metrics.pairedHeadline)
-                let weekly = text.weekly.map { Metrics.textWidth("\($0) wk", size: Metrics.weekly) } ?? 0
+                let headline = Metrics.textWidth(text.headline, size: Metrics.headline)
+                let weekly = text.weekly.map { Metrics.textWidth($0, size: Metrics.weekly) } ?? 0
                 textWidth = max(headline, weekly)
             }
             return Row.Cell(reading: reading, headline: text.headline, weekly: text.weekly,
@@ -386,26 +440,15 @@ struct LiveNotchCard: View {
         }
     }
 
-    /// The percentage beside its ring, and the weekly one under it.
+    /// The percentage beside its ring, and the weekly one under it, their
+    /// figures centred on the ring.
     private func reading(_ cell: Row.Cell, scale: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(cell.headline)
-                .font(.system(size: (cell.weekly == nil ? Metrics.headline : Metrics.pairedHeadline) * scale,
-                              weight: .semibold).monospacedDigit())
-                .foregroundStyle(cell.isDimmed ? Color.white.opacity(0.7) : .white)
-                .contentTransition(.numericText())
-            if let weekly = cell.weekly {
-                Text("\(weekly) wk")
-                    .font(.system(size: Metrics.weekly * scale, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(0.62))
-                    .contentTransition(.numericText())
-            }
-        }
-        .lineLimit(1)
-        .fixedSize()
-        .frame(width: cell.textWidth * scale, alignment: .leading)
-        // The ring says it already.
-        .accessibilityHidden(true)
+        ReadingStack(headline: cell.headline, weekly: cell.weekly, headlineSize: Metrics.headline * scale,
+                     weeklySize: Metrics.weekly * scale, gap: Metrics.weeklyGap * scale,
+                     headlineColor: cell.isDimmed ? Color.white.opacity(0.7) : .white, trimmed: true)
+            .frame(width: cell.textWidth * scale, alignment: .leading)
+            // The ring says it already.
+            .accessibilityHidden(true)
     }
 
     /// `UsageNotch`'s outline, hanging from the band just deep enough to hold

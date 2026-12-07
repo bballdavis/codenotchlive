@@ -445,6 +445,30 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(sample([provider("b", fraction: 1.12)]).activityContent().compact?.window?.percent(remaining: false), "112%")
     }
 
+    func testWeeklyReadingSitsUnderTheHeadlineWheneverThereIsOne() throws {
+        // The Mac's own weekly-reading setting is off by default; the phone
+        // shows the weekly line anyway.
+        let settings = PhoneLinkRingSettings()
+        var both = UsageSnapshot.Provider(id: "a", displayName: "a", fidelity: "official", status: .init(kind: "ok"),
+                                          windows: [.init(id: "session", label: "Session", usedFraction: 0.06),
+                                                    .init(id: "week", label: "Weekly limit", usedFraction: 0.44)],
+                                          headlineId: "session", block: nil, account: nil)
+        both.weeklyId = "week"
+        var only = provider("b", fraction: 0.33)
+        only.weeklyId = "session"
+        XCTAssertEqual(both.weeklyReading(settings), "44%")
+        XCTAssertNil(provider("c", fraction: 0.2).weeklyReading(settings))
+        XCTAssertNil(only.weeklyReading(settings), "the headline isn't repeated under itself")
+
+        let rings = sample([both, only], settings: settings).activityContent().rings
+        XCTAssertEqual(rings.map { $0.liveReading(settings).weekly }, ["44%", nil])
+
+        // Both lines' figures stand inside the ring beside them.
+        XCTAssertLessThanOrEqual(ReadingStack.figureHeight(headlineSize: LiveNotchMetrics.headline,
+                                                           weeklySize: LiveNotchMetrics.weekly,
+                                                           gap: LiveNotchMetrics.weeklyGap), LiveNotchMetrics.ring)
+    }
+
     func testActivityKeepsCompactSelectionWhenFullCardTruncates() throws {
         let repeated = String(repeating: "🧑🏿‍💻", count: 180)
         let snapshot = sample((0..<12).map { provider("p\($0)", fraction: Double($0) / 20, name: repeated) })

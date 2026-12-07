@@ -182,9 +182,14 @@ struct UsageNotchLayout: Equatable {
     let bezelInset: CGFloat
     /// From the shape's leading edge to the first cell.
     let cellsLead: CGFloat
+    /// The body's depth: the Mac's, and a weekly line under the readings when
+    /// any ring has one.
+    let bodyDepth: CGFloat
+    /// A cell's height inside it.
+    let cellExtent: CGFloat
 
     init(count: Int, selected: Int, screenWidth: CGFloat, edge: UsageNotchEdge,
-         bezelInset: CGFloat, cutoutWidth: CGFloat) {
+         bezelInset: CGFloat, cutoutWidth: CGFloat, weeklyLine: Bool = false) {
         let notchEdge = edge.notchEdge
         let cell = NotchLayout.cellAlong(for: notchEdge)
         let spacing = NotchLayout.cellSpacing
@@ -204,7 +209,10 @@ struct UsageNotchLayout: Equatable {
         self.length = length
         self.bezelInset = bezelInset
         self.screenWidth = screenWidth
-        depth = bezelInset + NotchLayout.bodyDepth(for: notchEdge)
+        let weekly = weeklyLine ? UsageNotchReading.weeklyDepth : 0
+        bodyDepth = NotchLayout.bodyDepth(for: notchEdge) + weekly
+        cellExtent = NotchLayout.cellExtent + weekly
+        depth = bezelInset + bodyDepth
         cellsLead = NotchLayout.curlRadius + NotchLayout.padStart(for: notchEdge) + max(0, length - natural) / 2
     }
 
@@ -229,7 +237,7 @@ struct UsageNotch: View {
     var body: some View {
         let notchEdge = layout.edge.notchEdge
         let atTop = notchEdge == .top
-        let body = NotchLayout.bodyDepth(for: notchEdge)
+        let body = layout.bodyDepth
         // `NotchViewModel.notchShape(for:)` away from the Mac's cutout, at the
         // medium size.
         var shape = SideNotchShape(edge: notchEdge)
@@ -265,7 +273,7 @@ struct UsageNotch: View {
 
     private var cells: some View {
         let cellWidth = NotchLayout.cellAlong(for: layout.edge.notchEdge)
-        return HStack(spacing: NotchLayout.cellSpacing) {
+        return HStack(alignment: .top, spacing: NotchLayout.cellSpacing) {
             ForEach(layout.visible, id: \.self) { index in
                 let provider = providers[index]
                 let isSelected = index == selectedIndex
@@ -274,7 +282,7 @@ struct UsageNotch: View {
                 } label: {
                     DashboardRingCell(provider: provider, settings: settings,
                                       sessions: sessions.filter { $0.providerID == provider.id },
-                                      glows: isSelected && detailsVisible)
+                                      glows: isSelected && detailsVisible, extent: layout.cellExtent)
                         .frame(width: cellWidth)
                         .contentShape(Rectangle())
                 }
@@ -307,16 +315,18 @@ private struct DashboardRingCell: View {
     let sessions: [UsageSnapshot.Session]
     let glows: Bool
 
-    private var weeklyReading: String? {
-        guard settings.showsWeeklyReading, settings.weeklyRing != "off",
-              provider.headline?.prefersUsedText != true, provider.headline?.fraction != nil
-        else { return nil }
-        return provider.weekly?.percent(remaining: settings.showsRemaining)
-    }
+    /// The cell's height: the ring and its reading, and the weekly line when
+    /// any ring in the notch has one, so the rings stay in a row.
+    let extent: CGFloat
+
+    private var weeklyReading: String? { provider.weeklyReading(settings) }
 
     private var reading: String {
-        let primary = provider.headlineReading ?? provider.headline?.percent(remaining: settings.showsRemaining) ?? "—"
-        return weeklyReading.map { "\(primary)/\($0)" } ?? primary
+        provider.headlineReading ?? provider.headline?.percent(remaining: settings.showsRemaining) ?? "—"
+    }
+
+    private var spokenReading: String {
+        weeklyReading.map { "\(reading), \(provider.weekly?.label ?? "Weekly") \($0)" } ?? reading
     }
 
     private var activity: ActivitySummary? {
@@ -359,13 +369,41 @@ private struct DashboardRingCell: View {
             if settings.showsReading {
                 let dimmed = settings.showsRemaining &&
                     (max(provider.headline?.fraction ?? 0, provider.weekly?.fraction ?? 0) >= 1)
-                UnderRingReading(text: reading, isPair: weeklyReading != nil,
-                                 foreground: dimmed ? Palette.textSecondary : Palette.textPrimary)
+                ReadingStack(headline: reading, weekly: weeklyReading,
+                             headlineSize: UsageNotchReading.headlineSize, weeklySize: UsageNotchReading.weeklySize,
+                             gap: UsageNotchReading.gap,
+                             headlineColor: dimmed ? Palette.textSecondary : Palette.textPrimary,
+                             alignment: .center)
+                    .animation(NotchMotion.reading, value: spokenReading)
             }
         }
-        .frame(height: NotchLayout.cellExtent)
+        .frame(height: extent, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(provider.displayName)
-        .accessibilityValue(reading)
+        .accessibilityValue(spokenReading)
+    }
+}
+
+/// The reading under each of the dashboard's rings: the percentage at the
+/// Mac's size, and the weekly one under it, smaller and grey.
+enum UsageNotchReading {
+    static let headlineSize = Typography.fontSize(capPixels: 27)
+    static let weeklySize = Typography.fontSize(capPixels: 19)
+    /// The percentage's figures to the weekly one's.
+    static let gap = Design.px(9)
+    /// How much deeper the weekly line makes the notch: its capitals and the
+    /// gap above them, leaving as much under its figures as was under the
+    /// percentage's.
+    static var weeklyDepth: CGFloat { gap + ReadingStack.font(weeklySize).capHeight }
+}
+
+extension UsageSnapshot.Provider {
+    /// The weekly percentage under the headline, whenever there's a weekly
+    /// window apart from the headline and the headline is a percentage too.
+    func weeklyReading(_ settings: PhoneLinkRingSettings) -> String? {
+        guard headlineReading == nil, headline?.prefersUsedText != true, headline?.fraction != nil,
+              let weekly, weekly.id != headline?.id
+        else { return nil }
+        return weekly.percent(remaining: settings.showsRemaining)
     }
 }

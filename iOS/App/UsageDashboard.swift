@@ -69,7 +69,9 @@ struct UsageDashboard: View {
         let beside = UsageDashboardLayout.docksBeside(size)
         let layout = UsageNotchLayout(count: providers.count, selected: selected, screenWidth: size.width,
                                       edge: notchEdge, bezelInset: atTop ? insets.top : insets.bottom,
-                                      cutoutWidth: atTop ? UsageDashboardLayout.cutoutWidth(topInset: insets.top) : 0)
+                                      cutoutWidth: atTop ? UsageDashboardLayout.cutoutWidth(topInset: insets.top) : 0,
+                                      weeklyLine: snapshot.settings.showsReading
+                                          && providers.contains { $0.weeklyReading(snapshot.settings) != nil })
         let strip = UsageDashboardLayout.cardStrip(screenWidth: size.width, docksBeside: beside,
                                                    leadingInset: insets.leading, trailingInset: insets.trailing)
         let columns = UsageDashboardLayout.columns(stripWidth: strip.width, count: providers.count)
