@@ -50,7 +50,7 @@ the Mac, and relaunch the app. A successful relaunch should retain both.
 | --- | --- |
 | Demo compact activity | Codex’s 88% weekly window wins over the lower five-hour limits. |
 | Tap the compact Island | The app opens its large ring card and selects Codex. |
-| Touch and hold / Lock Screen | The system renders the multi-ring activity card. |
+| Touch and hold / Lock Screen | The system renders the activity card: a notch hanging from a black band, each ring with its percentage beside it, and a green dot. With more than three providers, the fullest three show and a grey count stands for the rest. |
 | Change a Mac appearance setting | Refresh copies used/remaining, weekly placement, dash and label settings. |
 | Manual refresh | The phone asks the Mac to refresh its providers, then displays the resulting snapshot. |
 | App open on the dashboard, usage changes on the Mac | The phone shows the Mac's new figure within about a second of the Mac, directly or through a managed relay. |
@@ -62,7 +62,7 @@ the Mac, and relaunch the app. A successful relaunch should retain both.
 | Same, then kill the app | Updates continue. |
 | End the activity in the app, or revoke the phone in the dashboard | The relay stops pushing to it. |
 | End the activity and start a new one straight away, then lock the phone | The new activity keeps updating. |
-| Sleep the Mac while pushing | The activity marks itself stale about 15 minutes after the last push. |
+| Sleep the Mac while pushing | About five minutes after the last push, the activity marks itself stale and its green dot gives way to the reading's age, which keeps counting. |
 
 Complete a physical-device pass before distributing. Check the camera QR
 flow, the local-network permission, lock and unlock behavior, and actual

@@ -50,91 +50,127 @@ extension View {
 }
 
 extension RingReading {
-    /// What goes under the ring, as `ProviderReading` words it: the headline
-    /// percentage, with the weekly one beside it while the weekly ring is
-    /// drawn; dimmed once the window is spent and the ring counts down.
-    func cellReading(_ settings: PhoneLinkRingSettings) -> (text: String, isPair: Bool, isDimmed: Bool) {
+    /// What sits beside the ring on a Live Activity, as `ProviderReading` words
+    /// it: the headline percentage, with the weekly one under it while the
+    /// weekly ring is drawn; dimmed once the window is spent and the ring
+    /// counts down.
+    func liveReading(_ settings: PhoneLinkRingSettings) -> (headline: String, weekly: String?, isDimmed: Bool) {
         let weeklyText = settings.showsWeeklyReading && settings.weeklyRing != "off" && window?.fraction != nil
             ? weekly?.percent(remaining: settings.showsRemaining) : nil
         let headline = window?.percent(remaining: settings.showsRemaining) ?? "—"
-        let dimmed = settings.showsRemaining && max(window?.fraction ?? 0, weekly?.fraction ?? 0) >= 1
-        return (weeklyText.map { "\(headline)/\($0)" } ?? headline, weeklyText != nil, dimmed)
+        let dimmed = settings.showsRemaining && fullness >= 1
+        return (headline, weeklyText, dimmed)
     }
+
+    /// How near a limit: the fuller of its two windows.
+    var fullness: Double { max(window?.fraction ?? 0, weekly?.fraction ?? 0) }
 }
 
-/// How fresh a Live Activity's reading is, as an indicator rather than a line
-/// of words: the dock's dot, green while the reading is current and amber once
-/// it has gone stale, with the time it was read beside it — or under it, where
-/// the room is tall rather than wide.
+/// How fresh a Live Activity's reading is. While it's live, the dock's green
+/// dot; once it's older than `RingActivity.freshFor`, its age in grey.
+///
+/// A Live Activity is drawn again only when an update arrives or it goes
+/// stale, so the age is counted by the system's own self-updating text.
 struct LiveFreshness: View {
     let updatedAt: Date
-    let stale: Bool
-    var showsTime = false
-    var axis: Axis = .horizontal
+    let isLive: Bool
+    var ageSize: CGFloat = LiveNotchMetrics.age
 
-    private var color: Color { stale ? Palette.watch : Palette.ample }
+    static let ageColor = Color(red: 0x8E / 255, green: 0x91 / 255, blue: 0x96 / 255)
 
     var body: some View {
-        let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 5))
-        return layout {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-                .shadow(color: color.opacity(0.8), radius: 3)
-            if showsTime {
-                Text(updatedAt, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(stale ? Palette.watch : Color.white.opacity(0.9))
+        Group {
+            if isLive {
+                Circle()
+                    .fill(Palette.ample)
+                    .frame(width: LiveNotchMetrics.dot, height: LiveNotchMetrics.dot)
+                    .shadow(color: Palette.ample.opacity(0.8), radius: 3)
+            } else {
+                Self.age(since: updatedAt)
+                    .font(.system(size: ageSize, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Self.ageColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stale ? Text("Last reading at \(updatedAt, style: .time)")
-                                  : Text("Updated at \(updatedAt, style: .time)"))
+        .accessibilityLabel(isLive ? Text("Live, updated at \(updatedAt, style: .time)")
+                                   : Text("Last reading at \(updatedAt, style: .time)"))
+    }
+
+    /// "6 minutes", "1 hour": one unit, counting up from the reading.
+    @ViewBuilder
+    static func age(since date: Date) -> some View {
+        if #available(iOS 18, *) {
+            Text(.currentDate, format: .offset(to: date, allowedFields: [.hour, .minute], maxFieldCount: 1,
+                                               sign: .never))
+        } else {
+            Text(date, style: .relative)
+        }
+    }
+
+    /// The widest the age gets in a Live Activity's twelve hours, in this
+    /// locale's words: the room it's given, so the notch keeps its width while
+    /// the age counts up without the card being drawn again.
+    static func ageSamples() -> [String] {
+        if #available(iOS 18, *) {
+            let origin = Date(timeIntervalSinceReferenceDate: 0)
+            let style = SystemFormatStyle.DateOffset(to: origin, allowedFields: [.hour, .minute], maxFieldCount: 1,
+                                                     sign: .never)
+            return [59 * 60, 12 * 3600].map { String(style.format(origin.addingTimeInterval($0)).characters) }
+        }
+        return ["59 min, 59 sec"]
     }
 }
 
-/// The app's mark: the notched C the relay dashboard and pull to refresh
-/// draw, held still and in white.
-struct LiveMark: View {
-    var size: CGFloat = 20
-
-    var body: some View {
-        NotchMarkShape()
-            .stroke(.white, style: StrokeStyle(lineWidth: size * 0.1, lineJoin: .round))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The notch's measurements on a Live Activity. The flare and the end corners
-/// are the app's own, so the notch meets the black above it in the same curve
-/// it does on the dashboard. The end padding and the spacing are pulled in: a
-/// whole screen can spend that width on black, a card gives it to the rings.
+/// The Live Activity's measurements, in points at full size. The rings and
+/// their readings sit in a row in the notch, centred in the part that hangs
+/// below the band, with how fresh they are at its end.
 enum LiveNotchMetrics {
-    static let flare = NotchLayout.curlRadius
-    static let corner = NotchLayout.cornerRadius
-    static let pad = NotchLayout.padStart(for: .top) * 0.5
-    static let spacing = NotchLayout.cellSpacing * 0.5
-    /// The tiles either side: the mark, and the status.
-    static let tile: CGFloat = 40
-    /// A tile's column, the tile centred in it: as far from the edge as from
-    /// the notch.
-    static let column: CGFloat = tile + 2 * 11
+    static let ring: CGFloat = 28
+    /// The notch's black above and below the rings.
+    static let inset: CGFloat = 7
+    /// The backdrop under the notch, on the lock screen.
+    static let below: CGFloat = 6
+    /// A ring to its reading.
+    static let readingGap: CGFloat = 5
+    /// One provider to the next.
+    static let spacing: CGFloat = 11
+    /// The last provider to the count of the rest.
+    static let chipSpacing: CGFloat = 8
+    /// The notch's ends to what's in it.
+    static let edge: CGFloat = 14
+    /// The last provider to how fresh the reading is.
+    static let between: CGFloat = 12
+    static let dot: CGFloat = 7
+    /// Font sizes: the percentage alone, the percentage over the weekly one,
+    /// the weekly one, the count of the rest, and the age.
+    static let headline: CGFloat = 17
+    static let pairedHeadline: CGFloat = 15
+    static let weekly: CGFloat = 10.5
+    static let chip: CGFloat = 13
+    static let age: CGFloat = 13
+    /// The flare out of the band and the end corners: the app's curve, cut to
+    /// a notch this shallow.
+    static let flare: CGFloat = 18.9
+    static let corner: CGFloat = 16
+    /// Kept clear between the flare and the card's edge.
+    static let margin: CGFloat = 5
+    /// Past this many providers, the fullest three show and a count stands
+    /// for the rest.
+    static let shown = 3
 
-    static func rowWidth(_ state: RingActivity.ContentState) -> CGFloat {
-        let count = CGFloat(state.rings.count + (state.remainingCount > 0 ? 1 : 0))
-        return count * NotchLayout.ringDiameter + max(0, count - 1) * spacing
+    static func textWidth(_ text: String, size: CGFloat) -> CGFloat {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 }
 
 /// The Live Activity, on the lock screen and in the expanded Dynamic Island
 /// alike: the top of the dashboard in miniature. A black band along the top
-/// edge, and the notch hanging from it in the app's own curve with the rings
-/// in it. Each ring's reading sits under the notch on the backdrop (or glass),
-/// and either side is what a menu bar keeps there: the app's mark on the left,
-/// and on the right how fresh the reading is and when it was taken.
+/// edge, and the notch hanging from it in the app's own curve. In the notch,
+/// centred in the part below the band, each ring with its percentage beside
+/// it, then a green dot while the reading is live, or its age once it isn't.
 ///
 /// The island draws the same card. Its band is the island's own: the black
 /// rim the system keeps inside the island's edge, above the camera's row,
@@ -156,8 +192,6 @@ struct LiveNotchCard: View {
     static let band: CGFloat = 13
     /// The island's top edge to the region it gives this: the camera's row.
     static let cameraRow: CGFloat = 37
-    /// The notch's edge to the readings under it.
-    private static let readingGap: CGFloat = 6
 
     private typealias Metrics = LiveNotchMetrics
 
@@ -171,56 +205,130 @@ struct LiveNotchCard: View {
         var bandBottom: CGFloat = LiveNotchCard.band
         /// Kept clear at either side.
         var sideInset: CGFloat = 0
-        /// The region's top to the rings, at a scale.
-        var ringTop: (CGFloat) -> CGFloat
-        /// The readings to the bottom edge.
+        /// The region's top to a full-size ring's.
+        var ringTop: CGFloat
+        /// The notch's bottom edge to the card's.
         var bottomPad: CGFloat
-        /// Rings stop growing here: the lock screen allows a card about 160pt
-        /// tall, and the island a little less once its camera's row is in.
-        var maximumScale: CGFloat
         /// The island's notch never comes in narrower than the camera it holds.
         var minimumBody: CGFloat = 0
         var emptyHeight: CGFloat
         var fallbackWidth: CGFloat
+
+        /// The notch's bottom edge: a ring's inset under the rings.
+        var notchBottom: CGFloat { ringTop + Metrics.ring + Metrics.inset }
     }
 
     private static func geometry(_ place: Place) -> Geometry {
         switch place {
         case .lockScreen, .preview:
-            // The rings as far under the band as from the notch's ends.
-            return Geometry(ringTop: { band + Metrics.pad * $0 }, bottomPad: 10, maximumScale: 1.4,
-                            emptyHeight: 64, fallbackWidth: 360)
+            // The rings in the middle of the notch's part below the band.
+            return Geometry(ringTop: band + Metrics.inset, bottomPad: Metrics.below,
+                            emptyHeight: band + 2 * Metrics.inset + Metrics.ring + Metrics.below,
+                            fallbackWidth: 360)
         case .island:
             // The camera's row is already black above the rings; the rim
-            // covers the last 13pt of the bottom padding.
+            // covers the first 13pt of the bottom padding.
             return Geometry(above: cameraRow, bandBottom: band - cameraRow, sideInset: band,
-                            ringTop: { _ in 4 }, bottomPad: band + 8, maximumScale: 1.3,
-                            minimumBody: 150, emptyHeight: 52, fallbackWidth: 400)
+                            ringTop: 4, bottomPad: band + Metrics.below, minimumBody: 150,
+                            emptyHeight: 52, fallbackWidth: 400)
         }
     }
 
-    /// As large as the width allows: the notch takes everything between the
-    /// tiles' columns, so the rings fill whichever iPhone it's on.
-    static func scale(_ state: RingActivity.ContentState, width: CGFloat, place: Place) -> CGFloat {
-        let geometry = geometry(place)
-        let body = max(width - 2 * (Metrics.column + geometry.sideInset), 1)
-        return min(geometry.maximumScale, body / (Metrics.rowWidth(state) + 2 * Metrics.pad))
-    }
-
-    /// The height at this width, which the lock screen and the island size
-    /// the card to: the rings, the notch's black under them, then the readings.
+    /// The height, which the lock screen and the island size the card to: the
+    /// notch keeps its depth at any width, and the rings shrink inside it.
     static func height(_ state: RingActivity.ContentState, width: CGFloat, place: Place) -> CGFloat {
         let geometry = geometry(place)
         guard !state.rings.isEmpty else { return geometry.emptyHeight }
-        let scale = scale(state, width: width, place: place)
-        let readings = state.settings.showsReading ? readingGap + NotchLayout.percentLineHeight * scale : 0
-        return geometry.ringTop(scale) + (NotchLayout.ringDiameter + Metrics.pad) * scale + readings
-            + geometry.bottomPad
+        return geometry.notchBottom + geometry.bottomPad
+    }
+
+    /// The providers in the notch, in the user's order: all of them up to
+    /// three, then the fullest three, always with the one the island leads
+    /// with, and a count of the rest.
+    static func shown(_ state: RingActivity.ContentState) -> (rings: [RingReading], more: Int) {
+        guard state.rings.count > Metrics.shown else { return (state.rings, state.remainingCount) }
+        let order = state.rings.indices.sorted { a, b in
+            let lead = state.compact?.id
+            return (state.rings[a].id == lead ? 1 : 0, state.rings[a].fullness, -a)
+                > (state.rings[b].id == lead ? 1 : 0, state.rings[b].fullness, -b)
+        }
+        let kept = Set(order.prefix(Metrics.shown))
+        let rings = state.rings.indices.filter(kept.contains).map { state.rings[$0] }
+        return (rings, state.rings.count - rings.count + state.remainingCount)
+    }
+
+    /// The green dot, rather than the reading's age: neither stale nor older
+    /// than `RingActivity.freshFor`, as a push can carry a reading the Mac took
+    /// a while ago.
+    static func isLive(_ state: RingActivity.ContentState, stale: Bool, now: Date = .now) -> Bool {
+        !stale && now.timeIntervalSince(state.updatedAt) < RingActivity.freshFor
+    }
+
+    /// The row at full size, then the scale that fits it in the width.
+    private struct Row {
+        struct Cell: Identifiable {
+            let reading: RingReading
+            let headline: String
+            let weekly: String?
+            let isDimmed: Bool
+            /// The reading's column beside the ring; zero without readings.
+            let textWidth: CGFloat
+            var id: String { reading.id }
+        }
+
+        var cells: [Cell]
+        var more: Int
+        var chipWidth: CGFloat
+        var cellsWidth: CGFloat
+        var isLive: Bool
+        var statusWidth: CGFloat
+        var scale: CGFloat
+        var bodyWidth: CGFloat
+        /// The notch's ends to the row, wider than `edge` when the notch is
+        /// held open for the island's camera.
+        var lead: CGFloat
+    }
+
+    private static func row(_ state: RingActivity.ContentState, stale: Bool, width: CGFloat, place: Place,
+                            now: Date = .now) -> Row {
+        let geometry = geometry(place)
+        let shown = shown(state)
+        let readings = state.settings.showsReading
+        let cells = shown.rings.map { reading -> Row.Cell in
+            let text = reading.liveReading(state.settings)
+            var textWidth: CGFloat = 0
+            if readings {
+                let headline = Metrics.textWidth(text.headline,
+                                                 size: text.weekly == nil ? Metrics.headline : Metrics.pairedHeadline)
+                let weekly = text.weekly.map { Metrics.textWidth("\($0) wk", size: Metrics.weekly) } ?? 0
+                textWidth = max(headline, weekly)
+            }
+            return Row.Cell(reading: reading, headline: text.headline, weekly: text.weekly,
+                            isDimmed: text.isDimmed, textWidth: textWidth)
+        }
+        let chipWidth = shown.more > 0 ? Metrics.textWidth("+\(shown.more)", size: Metrics.chip) + 2 : 0
+        var cellsWidth = cells.reduce(0) { total, cell in
+            total + Metrics.ring + (cell.textWidth > 0 ? Metrics.readingGap + cell.textWidth : 0)
+        }
+        cellsWidth += CGFloat(max(0, cells.count - 1)) * Metrics.spacing
+        if shown.more > 0 { cellsWidth += Metrics.chipSpacing + chipWidth }
+
+        let isLive = isLive(state, stale: stale, now: now)
+        let statusWidth = isLive
+            ? Metrics.dot
+            : LiveFreshness.ageSamples().map { Metrics.textWidth($0, size: Metrics.age) }.max() ?? 0
+        let fixed = 2 * Metrics.edge + Metrics.between + statusWidth
+        let room = width - 2 * (geometry.sideInset + Metrics.flare + Metrics.margin)
+        let scale = min(1, max(0.5, (room - fixed) / max(cellsWidth, 1)))
+        let natural = fixed + cellsWidth * scale
+        let bodyWidth = max(natural, geometry.minimumBody)
+        return Row(cells: cells, more: shown.more, chipWidth: chipWidth, cellsWidth: cellsWidth, isLive: isLive,
+                   statusWidth: statusWidth, scale: scale, bodyWidth: bodyWidth,
+                   lead: Metrics.edge + (bodyWidth - natural) / 2)
     }
 
     var body: some View {
-        // One view, sized from the width it's offered: the height follows the
-        // scale, and the scale follows the width.
+        // One view, sized from the width it's offered.
         WidthDrivenLayout(height: { Self.height(state, width: $0, place: place) },
                           fallbackWidth: Self.geometry(place).fallbackWidth) {
             GeometryReader { proxy in
@@ -233,11 +341,8 @@ struct LiveNotchCard: View {
 
     private func card(width: CGFloat, height: CGFloat) -> some View {
         let geometry = Self.geometry(place)
-        let scale = Self.scale(state, width: width, place: place)
-        let ring = NotchLayout.ringDiameter * scale
-        let spacing = Metrics.spacing * scale
-        let bodyWidth = state.rings.isEmpty
-            ? 160 : max((Metrics.rowWidth(state) + 2 * Metrics.pad) * scale, geometry.minimumBody)
+        let row = Self.row(state, stale: stale, width: width, place: place)
+        let ring = Metrics.ring * row.scale
         // On the island the surface reaches up through the camera's row, and
         // a shade past the edge.
         let reach = geometry.above > 0 ? geometry.above + 8 : 0
@@ -256,69 +361,83 @@ struct LiveNotchCard: View {
                     .frame(width: width, height: height - top)
                     .offset(y: top)
             } else {
-                notch(bodyWidth: bodyWidth, scale: scale, geometry: geometry)
-                HStack(spacing: spacing) {
-                    ForEach(state.rings) { reading in
-                        PhoneProviderRing(ring: reading, settings: state.settings, size: ring, isStale: stale,
-                                          glows: reading.id == state.compact?.id)
-                    }
-                    if state.remainingCount > 0 {
-                        Text("+\(state.remainingCount)")
-                            .font(Typography.percent(scale: scale))
-                            .foregroundStyle(Palette.textSecondary)
-                            .frame(width: ring, height: ring)
-                    }
-                }
-                .padding(.top, geometry.ringTop(scale))
-                if state.settings.showsReading {
-                    readings(ring: ring, spacing: spacing, scale: scale)
-                        .padding(.top, geometry.ringTop(scale) + ring + Metrics.pad * scale + Self.readingGap)
-                }
+                notch(bodyWidth: row.bodyWidth, geometry: geometry)
+                contents(row, ring: ring)
+                    .frame(width: row.bodyWidth, height: ring, alignment: .leading)
+                    .offset(y: geometry.ringTop + (Metrics.ring - ring) / 2)
             }
-            // Centred on the whole card, the island's camera row included.
-            HStack(spacing: 0) {
-                LiveMarkTile().frame(maxWidth: .infinity)
-                Color.clear.frame(width: bodyWidth)
-                LiveStatusTile(updatedAt: state.updatedAt, stale: stale).frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, geometry.sideInset)
-            .frame(width: width, height: height + geometry.above)
-            .offset(y: -geometry.above)
         }
         .frame(width: width, height: height, alignment: .top)
+    }
+
+    /// The row in the notch: each ring with its reading, the count of the
+    /// rest, and how fresh it all is.
+    private func contents(_ row: Row, ring: CGFloat) -> some View {
+        let scale = row.scale
+        return HStack(spacing: 0) {
+            Color.clear.frame(width: row.lead, height: 1)
+            HStack(spacing: Metrics.spacing * scale) {
+                ForEach(row.cells) { cell in
+                    HStack(spacing: Metrics.readingGap * scale) {
+                        PhoneProviderRing(ring: cell.reading, settings: state.settings, size: ring, isStale: stale,
+                                          glows: cell.reading.id == state.compact?.id)
+                        if cell.textWidth > 0 {
+                            reading(cell, scale: scale)
+                        }
+                    }
+                }
+            }
+            if row.more > 0 {
+                Text("+\(row.more)")
+                    .font(.system(size: Metrics.chip * scale, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(width: row.chipWidth * scale)
+                    .padding(.leading, Metrics.chipSpacing * scale)
+                    .accessibilityLabel("\(row.more) more")
+            }
+            LiveFreshness(updatedAt: state.updatedAt, isLive: row.isLive)
+                .frame(width: row.statusWidth, alignment: .leading)
+                .padding(.leading, Metrics.between)
+        }
+    }
+
+    /// The percentage beside its ring, and the weekly one under it.
+    private func reading(_ cell: Row.Cell, scale: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(cell.headline)
+                .font(.system(size: (cell.weekly == nil ? Metrics.headline : Metrics.pairedHeadline) * scale,
+                              weight: .semibold).monospacedDigit())
+                .foregroundStyle(cell.isDimmed ? Color.white.opacity(0.7) : .white)
+                .contentTransition(.numericText())
+            if let weekly = cell.weekly {
+                Text("\(weekly) wk")
+                    .font(.system(size: Metrics.weekly * scale, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.62))
+                    .contentTransition(.numericText())
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .frame(width: cell.textWidth * scale, alignment: .leading)
+        // The ring says it already.
+        .accessibilityHidden(true)
     }
 
     /// `UsageNotch`'s outline, hanging from the band just deep enough to hold
     /// the rings: straight down through the band, then the app's flare from
     /// the band's bottom edge, where the black above ends, as the app's starts
     /// where the bezel does.
-    private func notch(bodyWidth: CGFloat, scale: CGFloat, geometry: Geometry) -> some View {
+    private func notch(bodyWidth: CGFloat, geometry: Geometry) -> some View {
         let top = -(geometry.above + NotchLayout.bezelBleed)
-        let bottom = geometry.ringTop(scale) + (NotchLayout.ringDiameter + Metrics.pad) * scale
         var shape = SideNotchShape(edge: .top)
         shape.curlRadius = Metrics.flare
         shape.cornerRadius = Metrics.corner
         shape.bezelHidden = geometry.bandBottom - top
         return shape.fill(Palette.notch)
-            .frame(width: bodyWidth + 2 * Metrics.flare, height: bottom - top)
+            .frame(width: bodyWidth + 2 * Metrics.flare, height: geometry.notchBottom - top)
             .offset(y: top)
-    }
-
-    /// Each ring's reading, under the notch on the backdrop: white, with a
-    /// soft shadow so it reads on the light end of the backdrop as well as
-    /// the dark one, and on glass.
-    private func readings(ring: CGFloat, spacing: CGFloat, scale: CGFloat) -> some View {
-        HStack(spacing: spacing) {
-            ForEach(state.rings) { reading in
-                let text = reading.cellReading(state.settings)
-                UnderRingReading(text: text.text, isPair: text.isPair,
-                                 foreground: text.isDimmed ? Color.white.opacity(0.7) : .white,
-                                 typographyScale: scale)
-                    .shadow(color: .black.opacity(0.55), radius: 2.5, y: 1)
-                    .frame(width: ring, height: NotchLayout.percentLineHeight * scale)
-            }
-            if state.remainingCount > 0 { Color.clear.frame(width: ring, height: 1) }
-        }
     }
 }
 
@@ -354,33 +473,6 @@ private struct LiveEmptyReading: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(Palette.notch, in: Capsule())
-    }
-}
-
-/// A black tile on the backdrop, the notch's own black.
-private struct LiveTile<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        content
-            .frame(width: LiveNotchMetrics.tile, height: LiveNotchMetrics.tile)
-            .background(Palette.notch, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-private struct LiveMarkTile: View {
-    var body: some View { LiveTile { LiveMark() } }
-}
-
-private struct LiveStatusTile: View {
-    let updatedAt: Date
-    let stale: Bool
-
-    var body: some View {
-        LiveTile {
-            LiveFreshness(updatedAt: updatedAt, stale: stale, showsTime: true, axis: .vertical)
-                .padding(.horizontal, 4)
-        }
     }
 }
 

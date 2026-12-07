@@ -153,6 +153,35 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(snapshot.activityContent(pinnedID: "gone").compact?.id, "b")
     }
 
+    func testLiveCardShowsTheFullestThreeAndCountsTheRest() {
+        let snapshot = sample([provider("a", fraction: 0.6), provider("b", fraction: 0.2),
+                               provider("c", fraction: 0.9), provider("d", fraction: 0.4),
+                               provider("e", fraction: 0.1)])
+        let shown = LiveNotchCard.shown(snapshot.activityContent())
+        XCTAssertEqual(shown.rings.map(\.id), ["a", "c", "d"])
+        XCTAssertEqual(shown.more, 2)
+        // The ring the island leads with stays, however low.
+        let pinned = LiveNotchCard.shown(snapshot.activityContent(pinnedID: "e"))
+        XCTAssertEqual(pinned.rings.map(\.id), ["a", "c", "e"])
+        XCTAssertEqual(pinned.more, 2)
+        // Past five, the rings the activity left out count too.
+        let six = sample((1...6).map { provider("p\($0)", fraction: Double($0) / 10) }).activityContent()
+        XCTAssertEqual(LiveNotchCard.shown(six).rings.map(\.id), ["p3", "p4", "p5"])
+        XCTAssertEqual(LiveNotchCard.shown(six).more, 3)
+        // Three or fewer all show.
+        let few = LiveNotchCard.shown(sample([provider("a", fraction: 0.1), provider("b", fraction: 0.2)])
+            .activityContent())
+        XCTAssertEqual(few.rings.map(\.id), ["a", "b"])
+        XCTAssertEqual(few.more, 0)
+    }
+
+    func testLiveCardShowsTheDotForFiveMinutesThenTheAge() {
+        let state = sample([provider("a", fraction: 0.4)]).activityContent()
+        XCTAssertTrue(LiveNotchCard.isLive(state, stale: false, now: state.updatedAt.addingTimeInterval(240)))
+        XCTAssertFalse(LiveNotchCard.isLive(state, stale: false, now: state.updatedAt.addingTimeInterval(300)))
+        XCTAssertFalse(LiveNotchCard.isLive(state, stale: true, now: state.updatedAt))
+    }
+
     func testActivityCarriesTheChosenBackgroundAndOlderStatesReadAsBackdrop() throws {
         let snapshot = sample([provider("a", fraction: 0.4)])
         let glass = snapshot.activityContent(background: .glass)
@@ -311,7 +340,8 @@ final class CompanionTests: XCTestCase {
     func testDockSaysHowFreshTheReadingIs() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-20), now: now, refreshFailed: false), .fresh)
-        XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-180), now: now, refreshFailed: false), .stale)
+        XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-240), now: now, refreshFailed: false), .fresh)
+        XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-300), now: now, refreshFailed: false), .stale)
         XCTAssertEqual(ReadingStatus(readingDate: now.addingTimeInterval(-20), now: now, refreshFailed: true), .offline)
         XCTAssertEqual(ReadingStatus.fresh.text(readingDate: now.addingTimeInterval(-20), now: now),
                        "Updated just now")

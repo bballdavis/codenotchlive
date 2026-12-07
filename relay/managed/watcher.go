@@ -14,7 +14,7 @@ import (
 const (
 	pushInterval  = 20 * time.Second // how often the relay reads each Mac with a Live Activity on it
 	pushHeartbeat = time.Minute      // an unchanged activity still gets a low-priority push this often, so the time it shows stays current
-	pushStale     = 15 * time.Minute // a push keeps the activity current this long
+	pushStale     = 5 * time.Minute  // a push keeps the activity current this long; the card shows the reading's age past it
 	urgentGap     = 5 * time.Minute  // at most one high-priority push per activity this often
 	refusalPause  = 5 * time.Minute  // after APNs refuses a push, that phone waits this long
 	activityLife  = 8 * time.Hour    // iOS ends a Live Activity after eight hours

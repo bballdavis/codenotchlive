@@ -584,12 +584,13 @@ struct UsageDashboard: View {
 /// How fresh the reading on screen is, for the dock's dot and line.
 enum ReadingStatus: Equatable {
     case fresh
-    /// No reading for three minutes — the Live Activity's own stale point.
+    /// No reading for five minutes — the Live Activity's own stale point,
+    /// where its green dot gives way to the reading's age.
     case stale
     /// The last refresh failed; what is on screen is the last that arrived.
     case offline
 
-    static let staleAfter: TimeInterval = 180
+    static let staleAfter = RingActivity.freshFor
 
     init(readingDate: Date, now: Date, refreshFailed: Bool) {
         if refreshFailed {

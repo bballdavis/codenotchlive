@@ -382,11 +382,10 @@ final class UsageModel {
         liveID = nil
     }
 
-    /// While the relay pushes, a reading stays current as long as a push keeps
-    /// it; otherwise only as long as the app's own refreshes do.
+    /// A reading is live for five minutes from when the Mac read it, whether
+    /// the relay's pushes or the app's own refreshes bring the next one.
     private func content(_ state: RingActivity.ContentState) -> ActivityContent<RingActivity.ContentState> {
-        let fresh: TimeInterval = relayPushes && !registered.isEmpty ? 15 * 60 : 180
-        return ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(fresh))
+        ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(RingActivity.freshFor))
     }
 
     // MARK: Relay push

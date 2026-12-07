@@ -107,7 +107,9 @@ windows the activity draws. It seals that snapshot with the key and pushes
 `{"sealed": …}` as the activity's content state. When the widget decodes the
 content state, it opens the seal and builds the state with the same
 `activityContent` the app uses. Ring selection stays in one place, and APNs
-carries only ciphertext. Pushes keep the activity current for 15 minutes,
-and app refreshes on a pushing relay use the same window.
+carries only ciphertext. A reading stays live for five minutes, whether a
+push or an app refresh brought it. While it's live, the card shows a green
+dot; after that the activity goes stale, and the card shows the reading's age
+instead.
 
 [Apple’s Live Activity update model](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)

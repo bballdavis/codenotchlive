@@ -188,6 +188,12 @@ struct RingActivity: ActivityAttributes {
         var surface: LiveBackground { background ?? .backdrop }
     }
 
+    /// How long a reading counts as live: the card's green dot. Past it the
+    /// activity goes stale, and the card shows the reading's age instead. The
+    /// relay pushes every minute while it can read the Mac, so a reading this
+    /// old means the pushes have stopped.
+    static let freshFor: TimeInterval = 5 * 60
+
     static func destination(for providerID: String?) -> URL? {
         var parts = URLComponents()
         parts.scheme = "codenotchlive"
