@@ -242,7 +242,7 @@ final class UsageModel {
             settle(nil)
             refreshFailed = false
             return outcome
-        } catch ManagedRelayClient.Failure.unsupported {
+        } catch let refusal as ManagedRelayClient.Refusal where refusal.failure.isUnsupported {
             return .unsupported
         } catch {
             return Task.isCancelled ? .followed : .failed

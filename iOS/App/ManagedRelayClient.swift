@@ -88,7 +88,8 @@ struct ActivityRegistration: Encodable, Equatable {
 final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
     enum Failure: LocalizedError, UnderlyingErrorCarrying {
         case invite, unavailable, expiredInvite, unauthorized, noMac, macDeclined, invalidResponse, busy
-        /// The relay refused the attestation. Its log says why; the code is spent.
+        /// Enrollment came back 403: the relay refused the attestation, and its
+        /// log says why and the code is spent, or a proxy in front refused it.
         case attestation
         /// App Attest failed on this phone, so the relay never saw the code:
         /// why, in words, and the error App Attest threw, for the details.
@@ -105,7 +106,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
             case .macDeclined: return "The Mac declined the relay. Check Phone settings on the Mac, or link it again in the relay dashboard."
             case .invalidResponse: return "The relay returned an unexpected response."
             case .busy: return "The relay is busy. Try again shortly."
-            case .attestation: return "The relay couldn’t verify this copy of CodeNotchLive. Create a fresh code and try again. If it fails again, the relay’s log says why."
+            case .attestation: return "The relay, or something in front of it, refused to pair this iPhone. Create a fresh code and try again. The details say which one refused."
             case .attestationOnPhone(let reason, _):
                 return "This iPhone couldn’t verify CodeNotchLive for internet pairing. \(reason) "
                     + "The relay never saw the code, so it still works until it expires."
@@ -116,6 +117,65 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         var underlyingError: Error? {
             if case .attestationOnPhone(_, let underlying) = self { return underlying }
             return nil
+        }
+
+        var isUnsupported: Bool {
+            if case .unsupported = self { return true }
+            return false
+        }
+    }
+
+    /// A status the relay answered with, as the failure it means, with the
+    /// reply itself for the details. They show who answered: the relay, or
+    /// Cloudflare, Traefik or CrowdSec in front of it, which can refuse a
+    /// request the relay never sees.
+    struct Refusal: LocalizedError, UnderlyingErrorCarrying, ReportDescribing {
+        let failure: Failure
+        let reply: Reply
+
+        var errorDescription: String? { failure.errorDescription }
+        var underlyingError: Error? { reply }
+        var reportDescription: String { ErrorReport.describe(failure) }
+    }
+
+    /// What came back: the status, the headers that say who sent it, and the
+    /// start of the body, an HTML page as its title.
+    struct Reply: Error, ReportDescribing {
+        let status: Int
+        let headers: [(name: String, value: String)]
+        let body: String
+
+        static let shownHeaders = ["Server", "CF-Ray", "CF-Mitigated", "Content-Type"]
+
+        init(status: Int, headers: [(name: String, value: String)], body: Data) {
+            self.status = status
+            self.headers = headers
+            self.body = Self.summary(of: body)
+        }
+
+        init(_ response: HTTPURLResponse, body: Data) {
+            self.init(status: response.statusCode,
+                      headers: Self.shownHeaders.compactMap { name in
+                          response.value(forHTTPHeaderField: name).map { (name, $0) }
+                      },
+                      body: body)
+        }
+
+        var reportDescription: String {
+            var parts = ["HTTP \(status)"] + headers.map { "\($0.name): \($0.value)" }
+            parts.append(body.isEmpty ? "empty body" : "body: \(body)")
+            return parts.joined(separator: ", ")
+        }
+
+        private static func summary(of data: Data) -> String {
+            let text = String(decoding: data.prefix(4096), as: UTF8.self)
+            if let start = text.range(of: "<title>", options: .caseInsensitive),
+               let end = text.range(of: "</title>", options: .caseInsensitive, range: start.upperBound..<text.endIndex) {
+                return "page titled \"" + text[start.upperBound..<end.lowerBound]
+                    .split(whereSeparator: \.isWhitespace).joined(separator: " ") + "\""
+            }
+            let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return words.count > 160 ? String(words.prefix(160)) + "…" : words
         }
     }
 
@@ -204,10 +264,10 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
 
     /// Registers the running Live Activity. Returns whether the relay pushes.
     func registerActivity(_ registration: ActivityRegistration, connection: PhoneConnection) async throws -> Bool {
-        struct Reply: Decodable { let push: Bool }
+        struct Registered: Decodable { let push: Bool }
         let request = try signed(connection, path: "activity", method: "PUT",
                                  body: JSONEncoder().encode(registration))
-        return try JSONDecoder().decode(Reply.self, from: await send(request)).push
+        return try JSONDecoder().decode(Registered.self, from: await send(request)).push
     }
 
     /// Forgets this phone's Live Activity. With a token, only that activity's
@@ -267,16 +327,22 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
             throw Failure.unavailable
         }
         guard let response = result.1 as? HTTPURLResponse else { throw Failure.invalidResponse }
-        switch response.statusCode {
-        case expected: return result.0
-        case 401: throw enrollment ? Failure.expiredInvite : Failure.unauthorized
-        case 403 where enrollment: throw Failure.attestation
-        case 404, 405: throw Failure.unsupported
-        case 409: throw Failure.noMac
-        case 424: throw Failure.macDeclined
-        case 429: throw Failure.busy
-        case 502, 503, 504: throw Failure.unavailable
-        default: throw Failure.invalidResponse
+        if response.statusCode == expected { return result.0 }
+        throw Refusal(failure: Self.failure(status: response.statusCode, enrollment: enrollment),
+                      reply: Reply(response, body: result.0))
+    }
+
+    /// What a status other than the one expected means.
+    static func failure(status: Int, enrollment: Bool) -> Failure {
+        switch status {
+        case 401: enrollment ? .expiredInvite : .unauthorized
+        case 403 where enrollment: .attestation
+        case 404, 405: .unsupported
+        case 409: .noMac
+        case 424: .macDeclined
+        case 429: .busy
+        case 502, 503, 504: .unavailable
+        default: .invalidResponse
         }
     }
 

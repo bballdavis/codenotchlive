@@ -6,6 +6,11 @@ protocol UnderlyingErrorCarrying {
     var underlyingError: Error? { get }
 }
 
+/// An error that writes its own line in the details.
+protocol ReportDescribing {
+    var reportDescription: String { get }
+}
+
 /// What went wrong, in full, for someone to read or paste into a bug report:
 /// the app and the phone, what was being done, the message on screen, and
 /// every error down the chain with its domain and code. Nothing secret: no
@@ -35,7 +40,8 @@ enum ErrorReport {
 
     /// A Swift error as its type and case; anything else as its domain, code
     /// and what it says about itself.
-    private static func describe(_ error: Error) -> String {
+    static func describe(_ error: Error) -> String {
+        if let own = error as? ReportDescribing { return own.reportDescription }
         let bridged = error as NSError
         if type(of: error) is NSError.Type {
             var text = "\(bridged.domain) \(bridged.code)"

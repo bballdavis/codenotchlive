@@ -179,6 +179,33 @@ final class CompanionTests: XCTestCase {
         XCTAssertTrue(ManagedRelayClient.Failure.attestation.errorDescription?.contains("fresh code") == true)
     }
 
+    func testRelayRefusalDetailsSayWhoAnswered() {
+        // A proxy's block page shows by its title, with the headers that name it.
+        let page = Data("<html><head><title>Attention Required! |\n Cloudflare</title></head><body>…</body></html>".utf8)
+        let refusal = ManagedRelayClient.Refusal(
+            failure: ManagedRelayClient.failure(status: 403, enrollment: true),
+            reply: .init(status: 403, headers: [("Server", "cloudflare"), ("CF-Ray", "abc-DFW")], body: page))
+        let message = refusal.localizedDescription
+        XCTAssertTrue(message.contains("something in front of it"), message)
+        let details = ErrorReport.text(for: refusal, during: "Pairing with the relay at relay.example", shown: message)
+        XCTAssertTrue(details.contains("Error: CodeNotchLive.ManagedRelayClient.Failure.attestation (code 9)"), details)
+        XCTAssertTrue(details.contains(#"Caused by: HTTP 403, Server: cloudflare, CF-Ray: abc-DFW, body: page titled "Attention Required! | Cloudflare""#), details)
+        // The relay's own refusal is a line of plain text.
+        let relay = ManagedRelayClient.Reply(status: 403, headers: [], body: Data("this iPhone could not verify the app\n".utf8))
+        XCTAssertEqual(relay.reportDescription, "HTTP 403, body: this iPhone could not verify the app")
+        XCTAssertEqual(ManagedRelayClient.Reply(status: 403, headers: [], body: Data()).reportDescription, "HTTP 403, empty body")
+        let long = ManagedRelayClient.Reply(status: 500, headers: [], body: Data(String(repeating: "x ", count: 200).utf8))
+        XCTAssertTrue(long.reportDescription.hasSuffix("…"), long.reportDescription)
+        // Each status keeps its meaning; outside enrollment a 403 is unexpected.
+        XCTAssertTrue(ManagedRelayClient.failure(status: 404, enrollment: false).isUnsupported)
+        XCTAssertEqual(ManagedRelayClient.failure(status: 401, enrollment: true).errorDescription,
+                       ManagedRelayClient.Failure.expiredInvite.errorDescription)
+        XCTAssertEqual(ManagedRelayClient.failure(status: 403, enrollment: false).errorDescription,
+                       ManagedRelayClient.Failure.invalidResponse.errorDescription)
+        XCTAssertEqual(ManagedRelayClient.failure(status: 503, enrollment: false).errorDescription,
+                       ManagedRelayClient.Failure.unavailable.errorDescription)
+    }
+
     @MainActor
     func testPairingErrorStaysUntilClosedWhileRefreshesComeAndGo() async {
         let model = UsageModel()
