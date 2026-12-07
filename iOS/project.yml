@@ -1,7 +1,14 @@
 name: CodeNotchLive
 options:
+  preGenCommand: ../Scripts/local-signing.sh
   deploymentTarget:
     iOS: "17.0"
+# The signing team comes from Config/Signing.local.xcconfig, which
+# Scripts/local-signing.sh writes before generating, and which Xcode reads when
+# it builds, so regenerating this project does not lose it.
+configFiles:
+  Debug: ../Config/Signing.xcconfig
+  Release: ../Config/Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
