@@ -46,12 +46,33 @@ document.querySelectorAll('[data-dialog]').forEach(button => {
   new IntersectionObserver(([entry]) => notch.classList.toggle('still', !entry.isIntersecting)).observe(notch);
 })();
 
-// Revoking a phone or unlinking a Mac takes effect at once, so ask first.
+// Revoking a phone or unlinking a computer takes effect at once, so ask first.
 document.querySelectorAll('form[data-confirm]').forEach(form => {
   form.addEventListener('submit', event => {
     if (!window.confirm(form.dataset.confirm)) event.preventDefault();
   });
 });
+
+// Linking a computer waits for it to answer, for up to eight seconds, so the
+// button says it's working. A link that fails opens the sheet again with why.
+(() => {
+  const sheet = document.getElementById('link-computer');
+  const form = sheet?.querySelector('form[data-link]');
+  if (!form) return;
+  const button = form.querySelector('button');
+  const label = button.querySelector('span');
+  const ready = () => {
+    button.disabled = false;
+    label.textContent = 'Link';
+  };
+  form.addEventListener('submit', () => {
+    button.disabled = true;
+    label.textContent = 'Linking…';
+  });
+  // Coming back to the page from history finds the button as it was left.
+  window.addEventListener('pageshow', ready);
+  if (sheet.hasAttribute('data-open')) sheet.showModal();
+})();
 
 // The plus button asks for a pairing code without leaving the page, so a
 // reload never posts again. While the code is open, the page watches for the

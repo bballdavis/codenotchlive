@@ -24,8 +24,8 @@ import (
 )
 
 var (
-	errMacDeclined = errors.New("the Mac declined the Phone Link request")
-	errMacBusy     = errors.New("the Mac is busy; try again shortly")
+	errMacDeclined = errors.New("the computer declined the Phone Link request")
+	errMacBusy     = errors.New("the computer is busy; try again shortly")
 )
 
 type MacClient struct {
@@ -81,7 +81,7 @@ func (c MacClient) parseLink(link string) (string, []byte, error) {
 	port, err := strconv.Atoi(q.Get("p"))
 	code, codeErr := hex.DecodeString(q.Get("c"))
 	if q.Get("v") != "3" || host == "" || port < 1 || port > 65535 || err != nil || codeErr != nil || len(code) != 16 {
-		return "", nil, errors.New("the Mac address must be in the relay’s configured private network and Phone Link v3 is required")
+		return "", nil, errors.New("the computer’s address must be in the relay’s configured private network, and Phone Link v3 is required")
 	}
 	return fmt.Sprintf("%s:%d", host, port), code, nil
 }
@@ -106,12 +106,12 @@ func (c MacClient) pair(ctx context.Context, link string) (Mac, error) {
 		Server   string
 	}
 	if json.Unmarshal(plain, &reply) != nil || !reply.Paired || reply.API != 3 || reply.DeviceID != device {
-		return Mac{}, errors.New("could not verify the Mac pairing response")
+		return Mac{}, errors.New("could not verify the computer’s pairing response")
 	}
 	secret := macHMAC(code, []byte("codenotch-device-v3:"+device))
 	hostname := strings.TrimSpace(reply.Server)
 	if hostname == "" {
-		hostname = "Mac"
+		hostname = "Computer"
 	}
 	return Mac{ID: randomToken(16), Name: hostname, Address: address, DeviceID: device, Secret: secret}, nil
 }
@@ -119,7 +119,7 @@ func (c MacClient) pair(ctx context.Context, link string) (Mac, error) {
 func (c MacClient) snapshot(ctx context.Context, mac Mac, refresh bool) ([]byte, error) {
 	host := strings.SplitN(mac.Address, ":", 2)[0]
 	if !c.allowed(host) {
-		return nil, errors.New("Mac is outside the configured network")
+		return nil, errors.New("the computer is outside the configured network")
 	}
 	method, path := http.MethodGet, "/api/v3/snapshot"
 	if refresh {
@@ -134,7 +134,7 @@ func (c MacClient) snapshot(ctx context.Context, mac Mac, refresh bool) ([]byte,
 func (c MacClient) next(ctx context.Context, mac Mac, after string) ([]byte, error) {
 	host := strings.SplitN(mac.Address, ":", 2)[0]
 	if !c.allowed(host) {
-		return nil, errors.New("Mac is outside the configured network")
+		return nil, errors.New("the computer is outside the configured network")
 	}
 	client := c.Wait
 	if client == nil {
@@ -198,7 +198,7 @@ func (c MacClient) request(ctx context.Context, client *http.Client, address, de
 	}
 	reply, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("the relay could not reach the Mac")
+		return nil, errors.New("the relay could not reach the computer")
 	}
 	defer reply.Body.Close()
 	switch reply.StatusCode {
@@ -210,7 +210,7 @@ func (c MacClient) request(ctx context.Context, client *http.Client, address, de
 	case http.StatusTooManyRequests:
 		return nil, errMacBusy
 	default:
-		return nil, fmt.Errorf("the Mac could not answer the Phone Link request (HTTP %d)", reply.StatusCode)
+		return nil, fmt.Errorf("the computer could not answer the Phone Link request (HTTP %d)", reply.StatusCode)
 	}
 	encoded, err := io.ReadAll(io.LimitReader(reply.Body, 1024*1024+1))
 	if err != nil || len(encoded) > 1024*1024 {
@@ -223,7 +223,7 @@ func (c MacClient) request(ctx context.Context, client *http.Client, address, de
 	aad := strings.Join([]string{"v3", purpose + "res", ts, nonce, method, path, device, "200"}, "|")
 	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], []byte(aad))
 	if err != nil {
-		return nil, errors.New("could not authenticate the Mac response")
+		return nil, errors.New("could not authenticate the computer’s response")
 	}
 	return plain, nil
 }

@@ -285,6 +285,9 @@ button { font: inherit; }
 .invite-note { color: var(--muted); font-size: 14px; text-align: center; text-wrap: balance; }
 #invite-expiry { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .invite-link .link-row { margin-top: 8px; }
+/* Linking a computer: what to copy on it, then the field and the one button. */
+.link-form { display: grid; gap: 8px; margin: 0; }
+.link-form .capsule[disabled] { opacity: .6; cursor: progress; }
 #copy-status { margin-top: 8px; color: var(--muted); font-size: 13px; }
 #copy-status:empty { display: none; }
 #copy-status[data-state="copied"] { color: var(--ample); }

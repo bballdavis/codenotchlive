@@ -632,6 +632,7 @@ type Page struct {
 	Push     PushView
 	Error    string
 	Settings bool   // open the Settings sheet, with any error shown in it
+	Linking  bool   // open the Link a computer sheet, with any error shown in it
 	Zone     string // the time zone times are shown in; empty for each computer's own
 	Invite   string
 	QR       template.URL
@@ -734,19 +735,19 @@ func revision(records Records) string {
 
 func (a *App) adminMac(w http.ResponseWriter, r *http.Request) {
 	if parseForm(w, r) != nil {
-		a.show(w, Page{Error: "Invalid Mac pairing link."}, 400)
+		a.show(w, Page{Error: "Invalid pairing link.", Linking: true}, 400)
 		return
 	}
 	// Check capacity before pairing spends the Mac's one-time code. Re-linking a
 	// Mac that is already linked replaces its pairing, so it never counts as new.
 	address, _, err := a.Mac.parseLink(r.PostForm.Get("link"))
 	if err != nil {
-		a.show(w, Page{Error: err.Error()}, 400)
+		a.show(w, Page{Error: err.Error(), Linking: true}, 400)
 		return
 	}
 	if macs := a.Store.view().Macs; len(macs) >= 20 && !slices.ContainsFunc(slices.Collect(maps.Values(macs)),
 		func(mac Mac) bool { return mac.Address == address }) {
-		a.show(w, Page{Error: "This relay already has 20 Macs."}, 409)
+		a.show(w, Page{Error: "This relay already has 20 computers.", Linking: true}, 409)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
@@ -756,7 +757,7 @@ func (a *App) adminMac(w http.ResponseWriter, r *http.Request) {
 		err = a.Store.linkMac(mac, 20)
 	}
 	if err != nil {
-		a.show(w, Page{Error: err.Error()}, 400)
+		a.show(w, Page{Error: err.Error(), Linking: true}, 400)
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)

@@ -11,8 +11,8 @@
 </head>
 <body data-zone="{{.Zone}}">
 <header class="notch">
-  {{- $state := "Relaying readings from the Mac" -}}
-  {{- if not .Macs}}{{$state = "Waiting for a Mac"}}{{else if .Push.Active}}{{$state = "Relaying readings and pushing Live Activities"}}{{end}}
+  {{- $state := "Relaying readings from the linked computers" -}}
+  {{- if not .Macs}}{{$state = "Waiting for a computer"}}{{else if .Push.Active}}{{$state = "Relaying readings and pushing Live Activities"}}{{end}}
   <span class="mark{{if not .Macs}} waiting{{else if .Push.Active}} pushing{{end}}" role="img" aria-label="{{$state}}" title="{{$state}}">
     <svg viewBox="0 0 32 32" aria-hidden="true">
       <defs><path id="mark-path" pathLength="100" d="M16 3.5A12.5 12.5 0 0 1 26.724 9.578Q27.456 11 25.856 11L16 11A5 5 0 0 0 16 21L25.856 21Q27.456 21 26.724 22.422A12.5 12.5 0 1 1 16 3.5Z"/></defs>
@@ -27,7 +27,7 @@
   <div class="notch-text">
     <h1>CodeNotchLive Relay</h1>
     <p class="counts">
-      <span class="count{{if not .Macs}} none{{end}}" title="Macs linked">
+      <span class="count{{if not .Macs}} none{{end}}" title="Computers linked">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
         <span aria-hidden="true">{{len .Macs}}</span>
       </span>
@@ -36,7 +36,7 @@
         <span aria-hidden="true">{{len .Phones}}</span>
       </span>
       <span class="visually-hidden">
-        {{- with len .Macs}}{{.}} {{if eq . 1}}Mac{{else}}Macs{{end}} linked{{else}}No Mac linked yet{{end}},
+        {{- with len .Macs}}{{.}} {{if eq . 1}}computer{{else}}computers{{end}} linked{{else}}No computer linked yet{{end}},
         {{with len .Phones}}{{.}} {{if eq . 1}}phone{{else}}phones{{end}}{{else}}no phones{{end}} paired</span>
     </p>
   </div>
@@ -47,7 +47,7 @@
 </header>
 
 <main>
-  {{if and .Error (not .Settings)}}
+  {{if and .Error (not .Settings) (not .Linking)}}
   <div class="panel alert" role="alert">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.3v.1"/></svg>
     <p>{{.Error}}</p>
@@ -98,35 +98,30 @@
     {{end}}
   </section>
 
-  <section class="panel" aria-labelledby="macs">
+  <section class="panel" aria-labelledby="computers">
     <div class="panel-head">
-      <h2 id="macs">
+      <h2 id="computers">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
-        Macs
+        Computers
       </h2>
-      <button type="button" class="info" data-dialog="mac-help" aria-haspopup="dialog" aria-controls="mac-help"
-              aria-label="How to link a Mac" title="How to link a Mac">
+      <button type="button" class="info" data-dialog="computer-help" aria-haspopup="dialog" aria-controls="computer-help"
+              aria-label="How to link a computer" title="How to link a computer">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+      </button>
+      <button type="button" class="round prominent head-action" data-dialog="link-computer" aria-haspopup="dialog"
+              aria-controls="link-computer" aria-label="Link a computer" title="Link a computer">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
 
-    <form class="link-row" method="post" action="/admin/mac">
-      <label class="visually-hidden" for="mac-link">Codenotch pairing link</label>
-      <input class="field" id="mac-link" name="link" type="password" autocomplete="off" spellcheck="false" required
-             maxlength="2048" placeholder="Paste a Codenotch pairing link">
-      <button class="round prominent" aria-label="Link Mac" title="Link Mac">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
-      </button>
-    </form>
-
     {{if .Macs}}
     <div class="group">
-      <h3 class="subheading" id="mac-list">Linked Macs</h3>
-      <ul class="records" aria-labelledby="mac-list">
+      <h3 class="subheading" id="computer-list">Linked computers</h3>
+      <ul class="records" aria-labelledby="computer-list">
         {{range .Macs}}
         <li>
           <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span>
-          <div class="record-name"><strong>{{.Name}}</strong><small>Mac</small></div>
+          <div class="record-name"><strong>{{.Name}}</strong><small>Computer</small></div>
           <div class="last-used"><small>Last used</small>{{when $.Zone .LastUsed}}</div>
           <form method="post" action="/admin/revoke" data-confirm="Unlink {{.Name}}? Every paired phone loses access to it.">
             <input type="hidden" name="kind" value="mac"><input type="hidden" name="id" value="{{.ID}}">
@@ -141,7 +136,7 @@
     {{else}}
     <p class="empty">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
-      No Macs linked yet.
+      No computers linked yet.
     </p>
     {{end}}
   </section>
@@ -202,7 +197,7 @@
         <span class="badge{{if .Push.Active}} on{{end}}">{{if .Push.Active}}On{{else}}Off{{end}}</span>
       </div>
       <p class="panel-note">
-        {{- if .Push.Active}}The relay reads each Mac every 20 seconds and pushes changes to running Live Activities, sealed so only the phone can read them.
+        {{- if .Push.Active}}The relay reads each computer every 20 seconds and pushes changes to running Live Activities, sealed so only the phone can read them.
         {{- else}}Off: a phone’s Live Activity changes only while CodeNotchLive is open. Turn this on to push updates to locked phones.{{end -}}
       </p>
 
@@ -277,6 +272,38 @@
   </div>
 </dialog>
 
+<dialog class="sheet" id="link-computer" aria-labelledby="link-computer-title" closedby="any"{{if .Linking}} data-open{{end}}>
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span>
+      <h2 id="link-computer-title">Link a computer</h2>
+      <form method="dialog">
+        <button class="round" aria-label="Close" title="Close">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </form>
+    </div>
+    {{if and .Error .Linking}}
+    <div class="alert" role="alert">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.3v.1"/></svg>
+      <p>{{.Error}}</p>
+    </div>
+    {{end}}
+    <p class="panel-note" id="link-computer-note">In Codenotch on the computer, open Settings, then Phone, and choose Connect a Phone…, then Copy Link. The link works once and expires after five minutes.</p>
+    <form class="link-form" method="post" action="/admin/mac" data-link>
+      <label class="subheading" for="computer-link">Pairing link</label>
+      <div class="link-row">
+        <input class="field" id="computer-link" name="link" type="password" autocomplete="off" spellcheck="false" required
+               maxlength="2048" placeholder="Paste a Codenotch pairing link" aria-describedby="link-computer-note" autofocus>
+        <button class="capsule prominent">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
+          <span>Link</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
 <dialog class="sheet" id="phone-help" aria-labelledby="phone-help-title" closedby="any">
   <div class="sheet-body">
     <div class="sheet-head">
@@ -302,8 +329,8 @@
         <p>No camera, or using Simulator? Copy the pairing link here and paste it into the pairing sheet instead.</p>
       </li>
       <li>
-        <strong>Choose a Mac</strong>
-        <p>Pick one of the Macs linked to this relay. This page refreshes once the iPhone has paired. If the list was already open, pull to refresh. To switch later, open Settings in CodeNotchLive.</p>
+        <strong>Choose a computer</strong>
+        <p>Pick one of the computers linked to this relay. This page refreshes once the iPhone has paired. If the list was already open, pull to refresh. To switch later, open Settings in CodeNotchLive.</p>
       </li>
     </ol>
     <p class="sheet-note">The trash button next to a phone revokes it right away. It needs a new pairing code to connect again.</p>
@@ -343,11 +370,11 @@
   </div>
 </dialog>
 
-<dialog class="sheet" id="mac-help" aria-labelledby="mac-help-title" closedby="any">
+<dialog class="sheet" id="computer-help" aria-labelledby="computer-help-title" closedby="any">
   <div class="sheet-body">
     <div class="sheet-head">
       <span class="chip-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span>
-      <h2 id="mac-help-title">Link a Mac</h2>
+      <h2 id="computer-help-title">Link a computer</h2>
       <form method="dialog">
         <button class="round" aria-label="Close" title="Close" autofocus>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
@@ -357,7 +384,7 @@
     <ol class="steps">
       <li>
         <strong>Turn on phone access</strong>
-        <p>On the Mac, open Codenotch, then Settings, then Phone. Turn on Allow phones on this network.</p>
+        <p>On the computer, open Codenotch, then Settings, then Phone. Turn on Allow phones on this network.</p>
       </li>
       <li>
         <strong>Copy a pairing link</strong>
@@ -365,14 +392,14 @@
       </li>
       <li>
         <strong>Paste it here</strong>
-        <p>Paste the link into the field under Macs and select the link button. The Mac appears under Linked Macs.</p>
+        <p>Select the plus button next to Computers, paste the link and select Link. The computer appears under Linked computers.</p>
       </li>
       <li>
         <strong>Choose it on your iPhone</strong>
-        <p>Every phone paired to this relay can now pick this Mac.</p>
+        <p>Every phone paired to this relay can now pick this computer.</p>
       </li>
     </ol>
-    <p class="sheet-note">The Mac’s address must be in the relay’s <code>RELAY_MAC_NETWORKS</code>. Codenotch lists this relay as CodeNotchLive Relay. Removing it there, or selecting its trash button here, disconnects the Mac for every phone.</p>
+    <p class="sheet-note">The computer’s address must be in the relay’s <code>RELAY_MAC_NETWORKS</code>. Codenotch lists this relay as CodeNotchLive Relay. Removing it there, or selecting its trash button here, disconnects the computer for every phone.</p>
   </div>
 </dialog>
 </body>
