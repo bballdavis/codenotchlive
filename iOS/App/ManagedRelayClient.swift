@@ -86,8 +86,13 @@ struct ActivityRegistration: Encodable, Equatable {
 }
 
 final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
-    enum Failure: LocalizedError {
-        case invite, unavailable, expiredInvite, unauthorized, noMac, macDeclined, invalidResponse, busy, attestation
+    enum Failure: LocalizedError, UnderlyingErrorCarrying {
+        case invite, unavailable, expiredInvite, unauthorized, noMac, macDeclined, invalidResponse, busy
+        /// The relay refused the attestation. Its log says why; the code is spent.
+        case attestation
+        /// App Attest failed on this phone, so the relay never saw the code:
+        /// why, in words, and the error App Attest threw, for the details.
+        case attestationOnPhone(reason: String, underlying: NSError?)
         case unsupported
 
         var errorDescription: String? {
@@ -100,9 +105,17 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
             case .macDeclined: return "The Mac declined the relay. Check Phone settings on the Mac, or link it again in the relay dashboard."
             case .invalidResponse: return "The relay returned an unexpected response."
             case .busy: return "The relay is busy. Try again shortly."
-            case .attestation: return "This iPhone couldn’t verify CodeNotchLive for internet pairing. Create a fresh code and try again. If it fails again, the relay’s log says why."
+            case .attestation: return "The relay couldn’t verify this copy of CodeNotchLive. Create a fresh code and try again. If it fails again, the relay’s log says why."
+            case .attestationOnPhone(let reason, _):
+                return "This iPhone couldn’t verify CodeNotchLive for internet pairing. \(reason) "
+                    + "The relay never saw the code, so it still works until it expires."
             case .unsupported: return "The relay doesn’t know this request. Update the relay."
             }
+        }
+
+        var underlyingError: Error? {
+            if case .attestationOnPhone(_, let underlying) = self { return underlying }
+            return nil
         }
     }
 
@@ -132,7 +145,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         var proof: Data?
         if invite.origin.scheme == "https" {
             let service = DCAppAttestService.shared
-            guard service.isSupported else { throw Failure.attestation }
+            guard service.isSupported else { throw Self.attestationFailure(nil) }
             let message = "codenotchlive/attest/v1\n\(invite.code)\n\(publicKey.base64EncodedString())"
             do {
                 let id = try await service.generateKey()
@@ -140,7 +153,7 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
                 keyID = id
             } catch {
                 try Task.checkCancellation()
-                throw Failure.attestation
+                throw Self.attestationFailure(error)
             }
         }
         let body = try JSONEncoder().encode(Enrollment(code: invite.code, name: deviceName, publicKey: publicKey,
@@ -151,6 +164,31 @@ final class ManagedRelayClient: NSObject, URLSessionTaskDelegate {
         guard result.id.utf8.count == 22 else { throw Failure.invalidResponse }
         return PhoneConnection(hosts: [], port: 0, name: invite.origin.host ?? "Relay",
                                deviceID: result.id, secret: key.rawRepresentation, relayOrigin: invite.origin)
+    }
+
+    /// Why App Attest failed here, from the error it threw, or nil where it
+    /// isn't supported at all.
+    static func attestationFailure(_ error: Error?) -> Failure {
+        guard let error else {
+            #if targetEnvironment(simulator)
+            return .attestationOnPhone(reason: "The Simulator has no App Attest, so pair from an iPhone.",
+                                       underlying: nil)
+            #else
+            return .attestationOnPhone(reason: "App Attest isn’t available on this device.", underlying: nil)
+            #endif
+        }
+        guard let attest = error as? DCError else {
+            return .attestationOnPhone(reason: "App Attest failed.", underlying: error as NSError)
+        }
+        let reason = switch attest.code {
+        case .serverUnavailable: "Apple’s App Attest server couldn’t be reached. Check the connection and try again."
+        case .featureUnsupported: "App Attest isn’t available on this device."
+        case .invalidKey: "Apple turned down the new App Attest key. Try again."
+        case .invalidInput: "Apple turned down the App Attest request."
+        case .unknownSystemFailure: "App Attest hit a system error. Try again, or restart the iPhone."
+        @unknown default: "App Attest failed."
+        }
+        return .attestationOnPhone(reason: reason, underlying: error as NSError)
     }
 
     func sources(_ connection: PhoneConnection) async throws -> RelaySources {

@@ -1,4 +1,5 @@
 import CryptoKit
+import DeviceCheck
 import Foundation
 import XCTest
 @testable import CodeNotchLive
@@ -151,6 +152,31 @@ final class CompanionTests: XCTestCase {
         // A pin with no reading to show falls back to the fullest ring.
         XCTAssertEqual(snapshot.activityContent(pinnedID: "stale").compact?.id, "b")
         XCTAssertEqual(snapshot.activityContent(pinnedID: "gone").compact?.id, "b")
+    }
+
+    func testPairingSaysWhyAppAttestFailedAndTheDetailsSayWhichError() {
+        let failure = ManagedRelayClient.attestationFailure(DCError(.serverUnavailable))
+        let message = failure.errorDescription ?? ""
+        XCTAssertTrue(message.contains("App Attest server couldn’t be reached"), message)
+        XCTAssertTrue(message.contains("still works"), message)
+        XCTAssertFalse(message.contains("error 4"), message)
+        // The details carry the case and the code App Attest threw.
+        let details = ErrorReport.text(for: failure, during: "Pairing with the relay at relay.example", shown: message)
+        XCTAssertTrue(details.contains("While: Pairing with the relay at relay.example"), details)
+        XCTAssertTrue(details.contains("Shown: \(message)"), details)
+        XCTAssertTrue(details.contains("ManagedRelayClient.Failure.attestationOnPhone"), details)
+        XCTAssertTrue(details.contains("Caused by: \(DCError.errorDomain) 4"), details)
+        XCTAssertTrue(details.contains("CodeNotchLive "), details)
+        // An error from elsewhere keeps its domain and code, and what it wraps.
+        let wrapped = NSError(domain: "Outer", code: 2, userInfo: [NSUnderlyingErrorKey: NSError(domain: "Inner", code: 9)])
+        let chain = ErrorReport.text(for: wrapped, during: "Testing", shown: "Oops")
+        XCTAssertTrue(chain.contains("Error: Outer 2"), chain)
+        XCTAssertTrue(chain.contains("Caused by: Inner 9"), chain)
+        // Tests run in the Simulator, which has no App Attest.
+        let missing = ManagedRelayClient.attestationFailure(nil).errorDescription ?? ""
+        XCTAssertTrue(missing.contains("pair from an iPhone"), missing)
+        // A refusal from the relay spends the code, so it asks for a fresh one.
+        XCTAssertTrue(ManagedRelayClient.Failure.attestation.errorDescription?.contains("fresh code") == true)
     }
 
     func testLiveCardShowsTheFullestThreeAndCountsTheRest() {

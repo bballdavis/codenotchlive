@@ -361,6 +361,10 @@ struct SettingsSheet: View {
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let details = model.messageDetails {
+                ErrorDetailsButton(details: details)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+            }
         }
         .padding(16)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: NotchLayout.cardCorner, style: .circular))

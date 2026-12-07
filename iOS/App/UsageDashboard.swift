@@ -407,6 +407,7 @@ struct UsageDashboard: View {
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let details = model.messageDetails { ErrorDetailsButton(details: details) }
             if model.connection != nil || model.isDemo {
                 Button("Retry") { Task { await model.refresh(refreshProviders: true) } }
                     .font(.footnote.weight(.semibold))
@@ -423,7 +424,7 @@ struct UsageDashboard: View {
         .frame(minHeight: 52)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .transition(.move(edge: .bottom).combined(with: .opacity))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("phone-link-status")
     }
 
@@ -812,6 +813,10 @@ private struct PairingSheet: View {
                             Text(message)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                            if let details = model.messageDetails {
+                                ErrorDetailsButton(details: details)
+                                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                            }
                         }
                         .font(.footnote)
                     }

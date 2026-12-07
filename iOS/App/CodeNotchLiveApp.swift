@@ -43,6 +43,10 @@ final class UsageModel {
     private(set) var isBusy = false
     var selectedID: String?
     var message: String?
+    /// The full report behind the message on screen, while it's still on
+    /// screen: a message set some other way has none.
+    var messageDetails: String? { details?.message == message ? details?.text : nil }
+    private var details: (message: String, text: String)?
     /// The last refresh failed: the reading on screen is the last one that
     /// arrived, and the dock says so.
     private(set) var refreshFailed = false
@@ -85,10 +89,11 @@ final class UsageModel {
         guard !isBusy else { return }
         isBusy = true
         defer { finishRequest() }
+        let invite = try? RelayInvite(text)
         do {
             let name = UIDevice.current.name
             let paired: PhoneConnection
-            if let invite = try? RelayInvite(text) {
+            if let invite {
                 paired = try await relay.pair(invite, deviceName: name)
             } else {
                 let link = try PhonePairingLink(text)
@@ -109,7 +114,7 @@ final class UsageModel {
             scheduleRefresh()
             await fetch(paired, refreshProviders: false)
         } catch {
-            message = error.localizedDescription
+            report(error, during: invite.map { "Pairing with the relay at \($0.origin.host ?? "?")" } ?? "Pairing with a Mac")
         }
     }
 
@@ -128,7 +133,7 @@ final class UsageModel {
             await end()
             await fetch(paired, refreshProviders: false)
         } catch {
-            message = error.localizedDescription
+            report(error, during: "Choosing \(source.name) on the relay")
         }
     }
 
@@ -261,7 +266,7 @@ final class UsageModel {
             await registerActivities()
         } catch {
             if !Task.isCancelled {
-                message = error.localizedDescription
+                report(error, during: refreshProviders ? "Refreshing the Mac's providers" : "Reading the Mac")
                 refreshFailed = true
             }
         }
@@ -339,7 +344,7 @@ final class UsageModel {
             refreshFailed = false
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
         } catch {
-            message = error.localizedDescription
+            report(error, during: "Disconnecting")
         }
     }
 
@@ -370,7 +375,8 @@ final class UsageModel {
             watch(activity)
             if let token = activity.pushToken { await register(activity, token: token) }
         } catch {
-            message = "Couldn’t start the Live Activity. \(error.localizedDescription)"
+            report(error, during: "Starting the Live Activity",
+                   shown: "Couldn’t start the Live Activity. \(error.localizedDescription)")
         }
     }
 
@@ -380,6 +386,13 @@ final class UsageModel {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
         liveID = nil
+    }
+
+    /// Shows the error's message, with the full report behind it.
+    private func report(_ error: Error, during action: String, shown: String? = nil) {
+        let text = shown ?? error.localizedDescription
+        message = text
+        details = (text, ErrorReport.text(for: error, during: action, shown: text))
     }
 
     /// A reading is live for five minutes from when the Mac read it, whether
