@@ -77,7 +77,7 @@ struct PhonePairingLink {
         self.hosts = Array(addresses.prefix(4))
         self.port = port
         self.code = code
-        self.name = value("n") ?? "Mac"
+        self.name = value("n") ?? "Computer"
     }
 
     private static func isPrivateAddress(_ address: String) -> Bool {
@@ -99,12 +99,12 @@ final class PhoneLinkClient: NSObject, URLSessionTaskDelegate {
 
         var errorDescription: String? {
             switch self {
-            case .pairingLink: return "Use a current Phone Link QR code or link from Codenotch on your Mac."
+            case .pairingLink: return "Use a current Phone Link QR code or link from Codenotch on your computer."
             case .keychain(let status): return "Couldn’t access secure pairing storage on this iPhone (Keychain error \(status))."
-            case .unavailable: return "Couldn’t reach the Mac. Check that Phone Link is on and the Mac is reachable."
-            case .pairingRejected: return "The Mac declined the pairing. Open a fresh QR code and try again."
-            case .snapshotRejected: return "The Mac declined the request. Check Phone Link on the Mac or pair again."
-            case .invalidResponse: return "The Mac response could not be verified."
+            case .unavailable: return "Couldn’t reach the computer. Check that Phone Link is on and the computer is reachable."
+            case .pairingRejected: return "The computer declined the pairing. Open a fresh QR code and try again."
+            case .snapshotRejected: return "The computer declined the request. Check Phone Link on the computer or pair again."
+            case .invalidResponse: return "The computer's response could not be verified."
             }
         }
     }

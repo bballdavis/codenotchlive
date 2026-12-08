@@ -22,8 +22,8 @@ itself belong in Codenotch, where every Codenotch user gets them.
 
 1. Branch from `dev` with a short topic name, such as `fix/stale-ring-colour`
    or `feature/relay-health-check`.
-2. Keep iPhone work in `iOS/` and relay work in `relay/`. A change the Mac
-   has to make goes to Codenotch first; see [Codenotch and the Mac](codenotch.md).
+2. Keep iPhone work in `iOS/` and relay work in `relay/`. A change the computer
+   has to make goes to Codenotch first; see [Codenotch on your computer](codenotch.md).
 3. Run the checks in [Build and test](testing.md) that cover what you touched:
 
    ```sh
