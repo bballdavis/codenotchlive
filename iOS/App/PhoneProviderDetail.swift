@@ -9,11 +9,16 @@ struct PhoneProviderDetails: View {
     let sessions: [UsageSnapshot.Session]
     let width: CGFloat
     @ScaledMetric(relativeTo: .subheadline) private var typographyScale: CGFloat = 1.2
+    /// Here for its change alone: the body runs again as the app comes back,
+    /// so an app installed or deleted meanwhile is noticed.
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let card = PhoneProviderDetail(provider: provider, settings: settings,
                                        sessions: sessions.filter { $0.providerID == provider.id },
-                                       compactHeight: false)
+                                       compactHeight: false,
+                                       app: ProviderApp.installed(providerID: provider.id,
+                                                                  canOpen: UIApplication.shared.canOpenURL))
         VStack(alignment: .leading, spacing: 0) {
             ForEach(PhoneProviderDetail.Section.allCases, id: \.self) { section in
                 if card.hasContent(section) {
@@ -38,6 +43,8 @@ private struct PhoneProviderDetail {
     let settings: PhoneLinkRingSettings
     let sessions: [UsageSnapshot.Session]
     let compactHeight: Bool
+    /// The provider's own app, when it is on this phone.
+    let app: ProviderApp?
     var resetFormat: ResetTimeFormat { settings.resetTimeFormat.flatMap(ResetTimeFormat.init(rawValue:)) ?? .automatic }
 
     func hasContent(_ section: Section) -> Bool {
@@ -126,15 +133,38 @@ private struct PhoneProviderDetail {
     }
 
     private var header: some View {
-        TooltipHeader(title: L10n.t("\(provider.displayName) Usage"),
-                      subtitle: provider.account?.plan) {
-            if let glyph = ProviderGlyph(rawValue: provider.glyph ?? "") {
-                ProviderGlyphView(glyph: glyph, customIconData: provider.customIcon)
-                    .foregroundStyle(Palette.textPrimary)
-                    .accessibilityHidden(true)
+        HStack(spacing: NotchLayout.headerGap) {
+            TooltipHeader(title: L10n.t("\(provider.displayName) Usage"),
+                          subtitle: provider.account?.plan) {
+                if let glyph = ProviderGlyph(rawValue: provider.glyph ?? "") {
+                    ProviderGlyphView(glyph: glyph, customIconData: provider.customIcon)
+                        .foregroundStyle(Palette.textPrimary)
+                        .accessibilityHidden(true)
+                }
             }
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if let app { openButton(app) }
         }
-        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func openButton(_ app: ProviderApp) -> some View {
+        Link(destination: app.url) {
+            Image(systemName: "arrow.up.forward.app")
+                .font(.body.weight(.medium))
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: 36, height: 36)
+                .background(SettingsStyle.chip, in: Circle())
+                // A full-size target around the smaller chip.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        // The target's slack hangs outside the header, so the chip lines up
+        // with the card's edge and a card with one is no taller.
+        .padding(.vertical, -8)
+        .padding(.trailing, -4)
+        .accessibilityLabel(Text("Open \(app.name)"))
+        .accessibilityIdentifier("usage-open-app-\(provider.id)")
     }
 
     private func quota(_ window: UsageSnapshot.Window) -> some View {
@@ -207,6 +237,32 @@ private struct PhoneProviderDetail {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The iPhone app behind a provider's card, opened by its own URL scheme: a
+/// web link would fall back to Safari, and iOS won't say whether an app is
+/// there to take it. Info.plist lists each scheme under
+/// LSApplicationQueriesSchemes; unlisted, iOS answers that none is installed.
+struct ProviderApp: Equatable {
+    let name: String
+    let url: URL
+
+    static let claude = ProviderApp(name: "Claude", url: URL(string: "claude://")!)
+    static let chatGPT = ProviderApp(name: "ChatGPT", url: URL(string: "chatgpt://")!)
+    static let all = [claude, chatGPT]
+
+    /// Nil unless the provider has such an app and it is installed. The
+    /// phone's answer, `UIApplication.canOpenURL`, is deprecated since
+    /// iOS 27 but is still the only way to know before the tap.
+    static func installed(providerID: String, canOpen: (URL) -> Bool) -> ProviderApp? {
+        // A second account is "claude-work" beside "claude".
+        let app: ProviderApp? = switch String(providerID.prefix { $0 != "-" }) {
+        case "claude": claude
+        case "codex": chatGPT
+        default: nil
+        }
+        return app.flatMap { canOpen($0.url) ? $0 : nil }
     }
 }
 

@@ -1,3 +1,4 @@
+import ActivityKit
 import CryptoKit
 import DeviceCheck
 import Foundation
@@ -8,6 +9,58 @@ final class CompanionTests: XCTestCase {
     override func tearDown() {
         ActivitySeal.keyProvider = { ActivityKey.load() }
         super.tearDown()
+    }
+
+    // MARK: Opening a provider's app
+
+    func testAProviderCardOffersItsAppOnlyWhenInstalled() {
+        let all: (URL) -> Bool = { _ in true }
+        XCTAssertEqual(ProviderApp.installed(providerID: "claude", canOpen: all), .claude)
+        XCTAssertEqual(ProviderApp.installed(providerID: "claude-work", canOpen: all), .claude)
+        XCTAssertEqual(ProviderApp.installed(providerID: "codex", canOpen: all), .chatGPT)
+        XCTAssertEqual(ProviderApp.installed(providerID: "codex-work", canOpen: all), .chatGPT)
+        // No app to open, even where the id looks close.
+        for id in ["cursor", "gemini", "grok", "ollama-local", "custom-endpoint-claude"] {
+            XCTAssertNil(ProviderApp.installed(providerID: id, canOpen: all), id)
+        }
+        let onlyChatGPT: (URL) -> Bool = { $0.scheme == "chatgpt" }
+        XCTAssertNil(ProviderApp.installed(providerID: "claude", canOpen: onlyChatGPT))
+        XCTAssertEqual(ProviderApp.installed(providerID: "codex", canOpen: onlyChatGPT), .chatGPT)
+    }
+
+    /// A scheme iOS isn't told about reads as not installed, and the icon
+    /// would silently never show.
+    func testEveryProviderAppSchemeIsDeclared() {
+        let declared = Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]
+        for app in ProviderApp.all {
+            XCTAssertTrue(declared?.contains(app.url.scheme ?? "") == true, app.name)
+        }
+    }
+
+    // MARK: Going live
+
+    /// What iOS leaves after its eight hours: an activity still listed, for
+    /// its card on the Lock Screen, but gone from the island.
+    @MainActor func testAnEndedCardDoesNotCountAsLive() async throws {
+        try XCTSkipUnless(ActivityAuthorizationInfo().areActivitiesEnabled)
+        let content = ActivityContent(state: UsageSnapshot.demo.activityContent(), staleDate: nil)
+        let activity = try Activity.request(attributes: RingActivity(), content: content)
+        await activity.end(content, dismissalPolicy: .default)
+        for _ in 0..<50 where activity.activityState != .ended {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(Activity<RingActivity>.activities.contains { $0.id == activity.id })
+        XCTAssertFalse(Activity<RingActivity>.running.contains { $0.id == activity.id })
+        await activity.end(nil, dismissalPolicy: .immediate)
+    }
+
+    /// iOS keeps an activity that is stale as it starts off the island.
+    @MainActor func testANewActivityNeverStartsStale() {
+        let state = UsageSnapshot.demo.activityContent()
+        let current = UsageModel.firstContent(state, now: state.updatedAt)
+        XCTAssertEqual(current.staleDate, state.updatedAt.addingTimeInterval(RingActivity.freshFor))
+        let hourLater = state.updatedAt.addingTimeInterval(3_600)
+        XCTAssertGreaterThan(UsageModel.firstContent(state, now: hourLater).staleDate ?? .distantPast, hourLater)
     }
 
     // MARK: Sealed relay pushes

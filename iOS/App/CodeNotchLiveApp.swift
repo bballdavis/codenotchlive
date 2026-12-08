@@ -64,17 +64,18 @@ final class UsageModel {
     /// Activities whose push token the relay accepted since launch, as "id:token".
     private var registered: Set<String> = []
     private var activityTasks: [String: [Task<Void, Never>]] = [:]
-    /// A Live Activity has been on since launch. Once it's gone it was
-    /// ended — here, on the Lock Screen or by iOS — and going live
-    /// automatically waits for the app's next launch.
-    private var liveSinceLaunch = false
+    /// Going live automatically waits until then: an activity gone any sooner
+    /// than iOS would end it was ended by someone. Ending it here waits for
+    /// the app's next launch; nil with nothing live since launch.
+    private var autoLiveHeldUntil: Date?
 
     init() {
         if let connection {
             snapshot = cache.read(deviceID: connection.cacheID)
-            liveID = Activity<RingActivity>.activities.first?.id
+            liveID = Activity<RingActivity>.running.first?.id
         }
-        liveSinceLaunch = !Activity<RingActivity>.activities.isEmpty
+        autoLiveHeldUntil = Activity<RingActivity>.running.first
+            .map { GoLiveAutomatically.heldUntil(start: ActivityStarts.date($0.id)) }
         Activity<RingActivity>.activities.forEach(watch)
     }
 
@@ -165,7 +166,7 @@ final class UsageModel {
             pendingManualRefresh = pendingManualRefresh || refreshProviders
             return
         }
-        liveID = Activity<RingActivity>.activities.first?.id
+        liveID = Activity<RingActivity>.running.first?.id
         if isDemo {
             await show(.demo)
             return
@@ -384,7 +385,7 @@ final class UsageModel {
     }
 
     func toggleLiveActivity() async {
-        if !Activity<RingActivity>.activities.isEmpty {
+        if !Activity<RingActivity>.running.isEmpty {
             await end(byChoice: true)
             return
         }
@@ -394,20 +395,18 @@ final class UsageModel {
     /// Goes live now unless something is live already: as going live
     /// automatically is turned on, which asks for it whatever came before.
     func goLiveIfNot() async {
-        guard Activity<RingActivity>.activities.isEmpty else { return }
+        guard Activity<RingActivity>.running.isEmpty else { return }
         await goLive()
     }
 
     /// Goes live as the app opens, where settings ask for it, unless an
-    /// activity has been on since launch: then it's either on still or was
-    /// ended, and stays as it is. Says whether that's settled for this
-    /// opening — false only while there's no reading yet to go live with.
+    /// activity is on or someone ended the last one. Says whether that's
+    /// settled for this opening — false only while there's no reading yet to
+    /// go live with.
     private func goLiveAutomatically() async -> Bool {
-        guard GoLiveAutomatically.stored, !liveSinceLaunch, connection != nil, !isDemo else { return true }
-        guard Activity<RingActivity>.activities.isEmpty else {
-            liveSinceLaunch = true
-            return true
-        }
+        guard GoLiveAutomatically.stored, connection != nil, !isDemo,
+              Activity<RingActivity>.running.isEmpty,
+              autoLiveHeldUntil.map({ $0 <= .now }) ?? true else { return true }
         guard canStart else { return false }
         await goLive()
         return true
@@ -420,8 +419,10 @@ final class UsageModel {
             messageHeld = false
             return
         }
-        let initial = content(snapshot.activityContent(islandTrailing: .stored, pinnedID: IslandProvider.stored,
-                                                       background: .stored, size: .stored))
+        let initial = Self.firstContent(snapshot.activityContent(islandTrailing: .stored, pinnedID: IslandProvider.stored,
+                                                                 background: .stored, size: .stored))
+        // A card iOS ended and left on the Lock Screen makes way for the new one.
+        let ended = Activity<RingActivity>.activities.filter { !$0.activityState.isRunning }
         do {
             // A relay can push to the activity once it has its token. Ask for
             // one on any relay pairing: the relay may turn push on later.
@@ -433,9 +434,10 @@ final class UsageModel {
                 activity = try Activity.request(attributes: RingActivity(), content: initial)
             }
             liveID = activity.id
-            liveSinceLaunch = true
+            autoLiveHeldUntil = GoLiveAutomatically.heldUntil(start: .now)
             ActivityStarts.record(activity.id)
             watch(activity)
+            for old in ended { await old.end(nil, dismissalPolicy: .immediate) }
             if let token = activity.pushToken { await register(activity, token: token) }
         } catch {
             report(error, during: "Starting the Live Activity",
@@ -447,13 +449,17 @@ final class UsageModel {
     /// afresh — a new pairing, another Mac, disconnecting — so an activity
     /// that was on comes back at the next opening; one already ended stays so.
     private func end(byChoice: Bool = false) async {
-        let wasLive = !Activity<RingActivity>.activities.isEmpty
+        let wasLive = !Activity<RingActivity>.running.isEmpty
         await unregisterActivity()
         for activity in Activity<RingActivity>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
         liveID = nil
-        if !byChoice, wasLive { liveSinceLaunch = false }
+        if byChoice {
+            autoLiveHeldUntil = .distantFuture
+        } else if wasLive {
+            autoLiveHeldUntil = nil
+        }
     }
 
     /// Shows the error's message, with the full report behind it. A held
@@ -476,6 +482,16 @@ final class UsageModel {
     /// the relay's pushes or the app's own refreshes bring the next one.
     private func content(_ state: RingActivity.ContentState) -> ActivityContent<RingActivity.ContentState> {
         ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(RingActivity.freshFor))
+    }
+
+    /// What a new activity starts with. iOS leaves one that's stale from the
+    /// start off the island, so a reading already old — the Mac out of reach,
+    /// or its answer still to come — gets a minute before it's marked. The
+    /// card gives the reading's age all the same.
+    static func firstContent(_ state: RingActivity.ContentState,
+                             now: Date = .now) -> ActivityContent<RingActivity.ContentState> {
+        ActivityContent(state: state, staleDate: max(state.updatedAt.addingTimeInterval(RingActivity.freshFor),
+                                                     now.addingTimeInterval(60)))
     }
 
     // MARK: Relay push
@@ -503,6 +519,7 @@ final class UsageModel {
     private func forget(_ activity: Activity<RingActivity>) async {
         activityTasks[activity.id]?.forEach { $0.cancel() }
         activityTasks[activity.id] = nil
+        liveID = Activity<RingActivity>.running.first?.id
         let prefix = activity.id + ":"
         let token = registered.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
             ?? activity.pushToken?.hexString
@@ -511,7 +528,7 @@ final class UsageModel {
         // and the relay may get the two requests in either order.
         if let token {
             await unregisterActivity(token: token)
-        } else if Activity<RingActivity>.activities.allSatisfy({ $0.id == activity.id }) {
+        } else if Activity<RingActivity>.running.allSatisfy({ $0.id == activity.id }) {
             await unregisterActivity()
         }
     }
@@ -526,7 +543,7 @@ final class UsageModel {
 
     private func register(_ activity: Activity<RingActivity>, token: Data) async {
         guard let connection, connection.relayOrigin != nil, !isDemo,
-              activity.activityState == .active || activity.activityState == .stale else { return }
+              activity.activityState.isRunning else { return }
         let mark = "\(activity.id):\(token.hexString)"
         guard !registered.contains(mark) else { return }
         do {
@@ -564,12 +581,28 @@ final class UsageModel {
     }
 }
 
-/// The app goes live as it opens, until the Live Activity is ended; then it
-/// waits for the app's next launch. Off at first.
+/// The app goes live as it opens, until someone ends the Live Activity; then
+/// it waits for the app's next launch. Off at first.
 enum GoLiveAutomatically {
     static let storageKey = "goLiveAutomatically"
 
     static var stored: Bool { UserDefaults.standard.bool(forKey: storageKey) }
+
+    /// iOS ends an activity eight hours after it starts, which no one chose:
+    /// going live waits that long for a vanished one and no longer — a minute
+    /// short, since iOS's count and ours start a moment apart.
+    static func heldUntil(start: Date) -> Date { start.addingTimeInterval(8 * 60 * 60 - 60) }
+}
+
+extension ActivityState {
+    var isRunning: Bool { self == .active || self == .stale }
+}
+
+extension Activity where Attributes == RingActivity {
+    /// The activities still on. One iOS ended has left the island and takes
+    /// no updates, but stays listed while its card is on the Lock Screen, up
+    /// to four hours more.
+    static var running: [Activity<RingActivity>] { activities.filter { $0.activityState.isRunning } }
 }
 
 /// When each Live Activity started. ActivityKit doesn't say, and the relay

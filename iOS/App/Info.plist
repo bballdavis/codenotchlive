@@ -15,6 +15,9 @@
             <array><string>codenotchlive</string><string>codenotch</string></array>
         </dict>
     </array>
+    <!-- The apps a provider's card can open; see ProviderApp. -->
+    <key>LSApplicationQueriesSchemes</key>
+    <array><string>claude</string><string>chatgpt</string></array>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>NSSupportsLiveActivitiesFrequentUpdates</key>
