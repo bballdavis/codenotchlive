@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://bballdavis.github.io/codenotchlive/"><img alt="Docs: bballdavis.github.io/codenotchlive" src="https://img.shields.io/badge/docs-bballdavis.github.io%2Fcodenotchlive-5EC8FF?style=for-the-badge&labelColor=050506&logo=docusaurus&logoColor=5EC8FF" /></a>
-  <a href="https://testflight.apple.com/join/CODENOTCHLIVE"><img alt="iPhone: TestFlight opening soon" src="https://img.shields.io/badge/iPhone-TestFlight%20soon-4ED98A?style=for-the-badge&labelColor=050506&logo=apple&logoColor=white" /></a>
+  <a href="https://testflight.apple.com/join/JcvzQpMr"><img alt="iPhone: TestFlight opening soon" src="https://img.shields.io/badge/iPhone-TestFlight%20soon-4ED98A?style=for-the-badge&labelColor=050506&logo=apple&logoColor=white" /></a>
   <a href="relay/compose.yaml"><img alt="Relay: one Docker container" src="https://img.shields.io/badge/relay-docker%20compose-FFD84D?style=for-the-badge&labelColor=050506&logo=docker&logoColor=FFD84D" /></a>
   <a href="https://github.com/vinzdg/codenotch"><img alt="Built on Codenotch" src="https://img.shields.io/badge/built%20on-Codenotch-FF8F4D?style=for-the-badge&labelColor=050506" /></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-FF5C9A?style=for-the-badge&labelColor=050506" /></a>
@@ -59,7 +59,7 @@
 
 | | |
 |---|---|
-| **iPhone** | [Join the TestFlight beta](https://testflight.apple.com/join/CODENOTCHLIVE) *(opening soon)*. iOS 17 or later; the Live Activity needs a Dynamic Island or Lock Screen. |
+| **iPhone** | [Join the TestFlight beta](https://testflight.apple.com/join/JcvzQpMr) *(opening soon)*. iOS 17 or later; the Live Activity needs a Dynamic Island or Lock Screen. |
 | **Mac** | [Codenotch](https://github.com/vinzdg/codenotch) with Phone Link. Until its next release carries the fields the app reads, build it from the `codenotch` submodule: `make -C codenotch build` ([why](https://bballdavis.github.io/codenotchlive/codenotch/)). |
 
 Then on the Mac open **Settings → Phone → Connect a Phone**, and scan the code with CodeNotchLive. Want a look first? Tap **Try demo rings**.
