@@ -133,7 +133,7 @@ final class UsageModel {
             scheduleRefresh()
             await fetch(paired, refreshProviders: false)
         } catch {
-            report(error, during: invite.map { "Pairing with the relay at \($0.origin.host ?? "?")" } ?? "Pairing with a Mac",
+            report(error, during: invite.map { "Pairing with the relay at \($0.origin.host ?? "?")" } ?? "Pairing with a computer",
                    hold: true)
         }
     }
@@ -295,7 +295,7 @@ final class UsageModel {
             await registerActivities()
         } catch {
             if !Task.isCancelled {
-                settle(error, during: refreshProviders ? "Refreshing the Mac's providers" : "Reading the Mac")
+                settle(error, during: refreshProviders ? "Refreshing the computer's providers" : "Reading the computer")
                 refreshFailed = true
             }
         }
@@ -715,7 +715,7 @@ extension UsageSnapshot {
                               state: waiting ? "waiting" : "busy", waitingFor: nil,
                               since: now.addingTimeInterval(waiting ? 40 - cycle : -240 - cycle).ISO8601Format(),
                               providerID: claude.id)
-        return Self(server: .init(name: "Demo Mac", version: "1", generatedAt: now.ISO8601Format(), demo: true),
+        return Self(server: .init(name: "Demo computer", version: "1", generatedAt: now.ISO8601Format(), demo: true),
                     providers: [claude, codex, cursor], sessions: [session],
                     ringSettings: PhoneLinkRingSettings(weeklyRing: "outside", weeklyRingDashed: true,
                                                        accentColor: 0x36A8EB, surfaceStyle: "darkGlass",

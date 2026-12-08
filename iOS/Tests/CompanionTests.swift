@@ -300,13 +300,13 @@ final class CompanionTests: XCTestCase {
         // Refreshes beside it, on the pairing still in place, neither clear it nor replace it.
         model.settle(nil)
         XCTAssertEqual(model.message, shown)
-        model.settle(ManagedRelayClient.Failure.unavailable, during: "Reading the Mac")
+        model.settle(ManagedRelayClient.Failure.unavailable, during: "Reading the computer")
         XCTAssertEqual(model.message, shown)
-        XCTAssertTrue(model.messageDetails?.contains("While: Pairing with a Mac") == true, model.messageDetails ?? "")
+        XCTAssertTrue(model.messageDetails?.contains("While: Pairing with a computer") == true, model.messageDetails ?? "")
         // Once it's closed, refreshes speak again.
         model.dismissMessage()
         XCTAssertNil(model.message)
-        model.settle(ManagedRelayClient.Failure.unavailable, during: "Reading the Mac")
+        model.settle(ManagedRelayClient.Failure.unavailable, during: "Reading the computer")
         XCTAssertEqual(model.message, ManagedRelayClient.Failure.unavailable.errorDescription)
         XCTAssertFalse(model.messageHeld)
         model.settle(nil)

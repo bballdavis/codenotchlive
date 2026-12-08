@@ -3,7 +3,7 @@ title: Managed relay
 ---
 
 Use the managed relay to reach Codenotch from outside your home network. The
-relay reaches your Mac over the LAN and gives your iPhone a single HTTPS
+relay reaches your computer over the LAN and gives your iPhone a single HTTPS
 origin. One small container serves both interfaces on separate ports.
 
 | Listener | Who uses it | Container port |
@@ -11,9 +11,9 @@ origin. One small container serves both interfaces on separate ports.
 | Device API | CodeNotchLive on an enrolled iPhone | `8080` |
 | Device dashboard | The relay operator, on the relay host's loopback address or through a sign-in proxy over HTTPS | `8081` |
 
-The dashboard lists paired phones and linked Macs with when each was last
-used. You can add a phone, link a Mac, revoke a phone, or unlink a Mac. Every
-phone paired to this relay can choose from its linked Macs. Use separate relay
+The dashboard lists paired phones and linked computers with when each was last
+used. You can add a phone, link a computer, revoke a phone, or unlink a computer. Every
+phone paired to this relay can choose from its linked computers. Use separate relay
 instances for separate groups of people or computers.
 
 Times show in the zone chosen under **Time zone** in the dashboard's Settings
@@ -29,7 +29,7 @@ dashboard request after the operator signs in.
 
 ## Deploy the relay
 
-Run the relay on a host that can reach your Mac over the LAN and that your
+Run the relay on a host that can reach your computer over the LAN and that your
 reverse proxy can reach. Enable **Allow phones on this network** in
 **Codenotch → Settings → Phone**. The repository's
 [`relay/compose.yaml`](https://github.com/bballdavis/codenotchlive/blob/main/relay/compose.yaml)
@@ -75,8 +75,8 @@ To build the image from a checkout instead, replace `image:` with
 `build: ./managed` and run Compose from `relay/`.
 
 Set `RELAY_DEVICE_ORIGIN` to the public HTTPS hostname used in invitations.
-Set `RELAY_MAC_NETWORKS` to the Mac's private IPv4 address with `/32`. For
-multiple Macs, enter a comma-separated list of private CIDRs. Reserve the
+Set `RELAY_MAC_NETWORKS` to the computer's private IPv4 address with `/32`. For
+multiple computers, enter a comma-separated list of private CIDRs. Reserve the
 addresses on your router so they remain stable.
 
 With this file, the dashboard opens at `http://127.0.0.1:8795/` on the relay
@@ -104,7 +104,7 @@ Terminate TLS at your internet-facing reverse proxy and forward only the
 seven device routes to the device listener. This Caddy example assumes Caddy
 runs on the same host as the Compose ports. Keep the upstream on loopback or
 a private container network. Preserve request methods and paths because the
-iPhone signs them. Keep the Mac's Phone Link port and dashboard port off the
+iPhone signs them. Keep the computer's Phone Link port and dashboard port off the
 public listener.
 
 ```caddyfile
@@ -210,32 +210,32 @@ the entire admin hostname and restrict it to your operators.
 [Pocket ID proxy services](https://pocket-id.org/docs/guides/proxy-services),
 [Authentik forward auth](https://docs.goauthentik.io/add-secure-apps/providers/proxy/forward_auth/)
 
-## Pair iPhone, then choose a Mac
+## Pair iPhone, then choose a computer
 
 1. Open the dashboard and select the plus button next to **Phones**. In
    CodeNotchLive, select **Pair Device** and scan the dashboard QR code. The
    link can enroll one installation within five minutes.
-2. On the Mac, open **Codenotch → Settings → Phone → Connect a Phone…** and
+2. On the computer, open **Codenotch → Settings → Phone → Connect a Phone…** and
    select **Copy Link**. In the dashboard, select the plus button next to
    **Computers**, paste this fresh Codenotch link and select **Link**. Repeat
-   this step for any other Macs.
+   this step for any other computers.
 3. In CodeNotchLive, select the computer. If the list was already open, pull
    to refresh. Open **Settings → Choose a computer** in the iPhone app to switch
    later.
 
-The Mac sees a Phone Link entry named **CodeNotchLive Relay**. Revoking a
+The computer sees a Phone Link entry named **CodeNotchLive Relay**. Revoking a
 phone in the dashboard stops future readings for that installation. Unlinking
-a Mac removes it for every paired phone. The dashboard asks before either one.
-To revoke the relay itself, remove its entry from the Mac's Phone settings.
+a computer removes it for every paired phone. The dashboard asks before either one.
+To revoke the relay itself, remove its entry from the computer's Phone settings.
 CodeNotchLive then reports that the computer declined the relay. To restore
 access, link a fresh Codenotch link the same way. The relay replaces
-the pairing for that Mac address, so phones keep their selected Mac.
+the pairing for that computer's address, so phones keep their selected computer.
 
 ## Push Live Activity updates
 
 Without push, a phone's Live Activity changes only while CodeNotchLive is
 open, plus the occasional background refresh iOS allows. With push on, the
-relay reads each Mac that has a running Live Activity every 20 seconds. It
+relay reads each computer that has a running Live Activity every 20 seconds. It
 pushes the change to the phone through Apple Push Notification service
 (APNs), so the Dynamic Island and Lock Screen stay current while the phone
 is locked.
@@ -275,11 +275,11 @@ it is, but not the providers, readings or reset times inside. The relay
 pushes a change within about a minute. Changes go at high priority at most
 every five minutes, and at low priority in between. A low-priority push every
 minute keeps the time an unchanged activity shows current; iOS doesn't ration
-those. The rings carry the Mac's pace ticks while it shows pace. A tick moving
-with the clock isn't a change, so the one-minute push moves it along. Each push keeps the activity current for five minutes. If the Mac goes quiet, the activity goes stale, and the card shows the reading's age in place of its green dot.
+those. The rings carry the computer's pace ticks while it shows pace. A tick moving
+with the clock isn't a change, so the one-minute push moves it along. Each push keeps the activity current for five minutes. If the computer goes quiet, the activity goes stale, and the card shows the reading's age in place of its green dot.
 
 The dashboard never shows the key again. It stays in the relay's data volume
-with the Mac pairing secrets, and it can push to every app on the
+with the computer pairing secrets, and it can push to every app on the
 publisher's team, so protect the volume and its backups. **Remove key**
 turns push off and erases it. iOS still ends a Live Activity after about
 eight hours. Opening the app starts a new one.
@@ -300,8 +300,8 @@ eight hours. Opening the app starts a new one.
   iOS Keychain. Each proof covers the method, path, timestamp, nonce, and
   body. The relay checks freshness, rejects repeat nonces, and checks
   revocation before serving readings. Each phone may send 64 signed requests
-  in three minutes and have one Mac request in progress. One installation
-  cannot crowd out the others or exhaust the Mac's Phone Link rate limit.
+  in three minutes and have one computer request in progress. One installation
+  cannot crowd out the others or exhaust the computer's Phone Link rate limit.
 - TLS 1.3 with X25519MLKEM768 adds hybrid post-quantum key exchange between
   iPhone and TLS proxy. Apple's URLSession supports this from iOS 26 when
   the other end supports it. The example keeps conventional X25519 as a
@@ -314,15 +314,15 @@ eight hours. Opening the app starts a new one.
   phone's public key travels only at enrollment, inside the TLS connection,
   and stays in the relay's data volume. Hybrid TLS keeps a recorded
   enrollment from revealing it later. Revoke phones you no longer use.
-- The relay reaches the Mac with Phone Link v3. Requests carry HMAC-SHA256
+- The relay reaches the computer with Phone Link v3. Requests carry HMAC-SHA256
   signatures, and responses use AES-256-GCM with keys derived from the
   pairing secret. These symmetric primitives do not depend on the key
   exchange that hybrid TLS protects. Keep this hop on your LAN.
 - The relay itself is a trusted Phone Link client. It verifies and decrypts
-  the Mac response, then returns the usage snapshot to the phone, with the
-  same token history, project costs and session names a phone on the Mac's
-  network would see. Provider login credentials stay on the Mac.
-  The relay data volume holds revocable Mac pairing secrets and device
+  the computer's response, then returns the usage snapshot to the phone, with the
+  same token history, project costs and session names a phone on the computer's
+  network would see. Provider login credentials stay on the computer.
+  The relay data volume holds revocable computer pairing secrets and device
   metadata. Protect the volume and its backups. Serve the relay behind the
   proxy on the same host or keep the proxy-to-relay connection private.
 

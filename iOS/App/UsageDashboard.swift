@@ -265,14 +265,14 @@ struct UsageDashboard: View {
                         .font(.subheadline)
                 } else {
                     panelHeading("wifi", title: Text("Waiting for \(connection.name)"),
-                                 detail: Text("Connect to the Mac’s network and refresh."))
+                                 detail: Text("Connect to the computer’s network and refresh."))
                     refreshButton
                 }
             } else {
                 VStack(spacing: 10) {
                     Wordmark(size: 30)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Scan a code from your relay dashboard or Codenotch on your Mac.")
+                    Text("Scan a code from your relay dashboard or Codenotch on your computer.")
                         .font(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                 }

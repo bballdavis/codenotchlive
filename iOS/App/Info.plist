@@ -29,9 +29,9 @@
     <key>CodeNotchAppGroup</key>
     <string>$(CODENOTCH_APP_GROUP)</string>
     <key>NSCameraUsageDescription</key>
-    <string>Scan a pairing code from your relay dashboard or Codenotch on your Mac.</string>
+    <string>Scan a pairing code from your relay dashboard or Codenotch on your computer.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Read usage rings from your paired Mac or a relay on your local network.</string>
+    <string>Read usage rings from your paired computer or a relay on your local network.</string>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>UIBackgroundModes</key>

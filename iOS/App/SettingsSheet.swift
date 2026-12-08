@@ -363,7 +363,7 @@ struct SettingsSheet: View {
     /// The rings' look comes from the Mac; shown here so it's clear where to
     /// change it.
     private func ringsPanel(_ settings: PhoneLinkRingSettings) -> some View {
-        SettingsPanel("Rings", symbol: "circle.circle", footer: "Set in Codenotch on your Mac, and kept in step with it.") {
+        SettingsPanel("Rings", symbol: "circle.circle", footer: "Set in Codenotch on your computer, and kept in step with it.") {
             VStack(spacing: 12) {
                 ValueRow("Percentages show", value: settings.showsRemaining ? "Remaining" : "Used")
                 ValueRow("Reading under rings", value: settings.showsReading ? "On" : "Off")

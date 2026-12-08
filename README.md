@@ -3,7 +3,7 @@
 </a>
 
 <p align="center">
-  <b>Your Mac's Claude, Codex, Cursor and Antigravity usage rings, live on your iPhone.</b><br />
+  <b>Your computer's Claude, Codex, Cursor and Antigravity usage rings, live on your iPhone.</b><br />
   In the app, on the Lock Screen and in the Dynamic Island: at home over Wi-Fi, anywhere through a relay you run.
 </p>
 
@@ -49,7 +49,7 @@
       <img src="docs/static/img/readme/card-relay.webp" width="260" alt="A terminal setting two relay values in .env and running docker compose up, under the CodeNotchLive Relay notch." />
       <br />
       <b>Anywhere, on your own relay</b><br />
-      One container on your home server reaches your Mac when you're out. Phones enroll with App Attest, and Live Activity pushes are sealed so Apple sees only that one arrived.<br />
+      One container on your home server reaches your computer when you're out. Phones enroll with App Attest, and Live Activity pushes are sealed so Apple sees only that one arrived.<br />
       <a href="https://bballdavis.github.io/codenotchlive/managed-relay/">Run a relay →</a>
     </td>
   </tr>
@@ -60,13 +60,13 @@
 | | |
 |---|---|
 | **iPhone** | [Join the TestFlight beta](https://testflight.apple.com/join/JcvzQpMr) *(opening soon)*. iOS 17 or later; the Live Activity needs a Dynamic Island or Lock Screen. |
-| **Mac** | [Codenotch](https://github.com/vinzdg/codenotch) with Phone Link. Until its next release carries the fields the app reads, build it from the `codenotch` submodule: `make -C codenotch build` ([why](https://bballdavis.github.io/codenotchlive/codenotch/)). |
+| **Computer** | [Codenotch](https://github.com/vinzdg/codenotch) with Phone Link, which today means a Mac: Codenotch's Windows and Linux app doesn't have Phone Link yet. Until its next release carries the fields the app reads, build it from the `codenotch` submodule: `make -C codenotch build` ([why](https://bballdavis.github.io/codenotchlive/codenotch/)). |
 
-Then on the Mac open **Settings → Phone → Connect a Phone**, and scan the code with CodeNotchLive. Want a look first? Tap **Try demo rings**.
+Then on the computer open **Settings → Phone → Connect a Phone**, and scan the code with CodeNotchLive. Want a look first? Tap **Try demo rings**.
 
 ## Run the relay
 
-At home the phone talks to your Mac directly. To see your rings from anywhere, run the relay on any Docker host that can reach your Mac, behind your own HTTPS hostname:
+At home the phone talks to your computer directly. To see your rings from anywhere, run the relay on any Docker host that can reach your computer, behind your own HTTPS hostname:
 
 ```bash
 mkdir codenotchlive-relay && cd codenotchlive-relay
@@ -78,14 +78,14 @@ Set two values in `.env`:
 
 ```dotenv
 RELAY_DEVICE_ORIGIN=https://rings.example.net   # your HTTPS hostname for phones
-RELAY_MAC_NETWORKS=192.168.1.50/32              # your Mac's LAN address
+RELAY_MAC_NETWORKS=192.168.1.50/32              # your computer's LAN address
 ```
 
 ```bash
 docker compose up -d
 ```
 
-Point your reverse proxy at `127.0.0.1:8794`, open the dashboard at `http://127.0.0.1:8795`, and add your phone and your Mac. The [relay guide](https://bballdavis.github.io/codenotchlive/managed-relay/) has Caddy and Traefik examples, sign-in proxies and Live Activity push.
+Point your reverse proxy at `127.0.0.1:8794`, open the dashboard at `http://127.0.0.1:8795`, and add your phone and your computer. The [relay guide](https://bballdavis.github.io/codenotchlive/managed-relay/) has Caddy and Traefik examples, sign-in proxies and Live Activity push.
 
 <details>
 <summary>What's in <code>compose.yaml</code></summary>
@@ -122,14 +122,14 @@ volumes:
 
 ```mermaid
 flowchart LR
-  P["Claude · Codex · Cursor · Antigravity · …"] --> M["Codenotch on your Mac<br/>Phone Link"]
+  P["Claude · Codex · Cursor · Antigravity · …"] --> M["Codenotch on your computer<br/>Phone Link"]
   M -- "home Wi-Fi" --> I["CodeNotchLive<br/>on iPhone"]
   M -- LAN --> R["Your relay<br/>(Docker)"]
   R -- "HTTPS, anywhere" --> I
   R -. "sealed Live Activity pushes" .-> I
 ```
 
-The Mac does all the reading; your phone only ever talks to your Mac or your relay. More in [Architecture](https://bballdavis.github.io/codenotchlive/architecture/).
+The computer does all the reading; your phone only ever talks to your computer or your relay. More in [Architecture](https://bballdavis.github.io/codenotchlive/architecture/).
 
 ## Build from source
 
@@ -145,7 +145,7 @@ Signing is picked up from the Apple Development certificate in your keychain. Se
 
 ## Contributing
 
-Pull requests go into **`dev`**; `main` only moves on a release. Mac and provider changes go to [Codenotch](https://github.com/vinzdg/codenotch). Keep private values (hostnames, addresses, keys) in ignored `.env` files. Start with [Contributing](https://bballdavis.github.io/codenotchlive/contributing/).
+Pull requests go into **`dev`**; `main` only moves on a release. Phone Link and provider changes go to [Codenotch](https://github.com/vinzdg/codenotch). Keep private values (hostnames, addresses, keys) in ignored `.env` files. Start with [Contributing](https://bballdavis.github.io/codenotchlive/contributing/).
 
 ## Credits
 
