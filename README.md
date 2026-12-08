@@ -16,7 +16,7 @@
 </p>
 
 <h3 align="center">
-  📖 <a href="https://bballdavis.github.io/codenotchlive/">Read the guide at bballdavis.github.io/codenotchlive</a>
+  <a href="https://bballdavis.github.io/codenotchlive/">Read the guide at bballdavis.github.io/codenotchlive</a>
 </h3>
 
 <p align="center">
@@ -29,7 +29,7 @@
 
 ---
 
-## ✨ Highlights
+## Highlights
 
 <table>
   <tr>
@@ -55,7 +55,7 @@
   </tr>
 </table>
 
-## 📱 Get the app
+## Get the app
 
 | | |
 |---|---|
@@ -64,7 +64,7 @@
 
 Then on the Mac open **Settings → Phone → Connect a Phone**, and scan the code with CodeNotchLive. Want a look first? Tap **Try demo rings**.
 
-## 🛰️ Run the relay
+## Run the relay
 
 At home the phone talks to your Mac directly. To see your rings from anywhere, run the relay on any Docker host that can reach your Mac, behind your own HTTPS hostname:
 
@@ -118,7 +118,7 @@ volumes:
 
 </details>
 
-## 🧭 How it fits together
+## How it fits together
 
 ```mermaid
 flowchart LR
@@ -131,7 +131,7 @@ flowchart LR
 
 The Mac does all the reading; your phone only ever talks to your Mac or your relay. More in [Architecture](https://bballdavis.github.io/codenotchlive/architecture/).
 
-## 🛠️ Build from source
+## Build from source
 
 ```bash
 git clone --recurse-submodules https://github.com/bballdavis/codenotchlive.git && cd codenotchlive
@@ -143,11 +143,11 @@ open iOS/CodeNotchLive.xcodeproj
 
 Signing is picked up from the Apple Development certificate in your keychain. See [Build and test](https://bballdavis.github.io/codenotchlive/testing/).
 
-## 🤝 Contributing
+## Contributing
 
 Pull requests go into **`dev`**; `main` only moves on a release. Mac and provider changes go to [Codenotch](https://github.com/vinzdg/codenotch). Keep private values (hostnames, addresses, keys) in ignored `.env` files. Start with [Contributing](https://bballdavis.github.io/codenotchlive/contributing/).
 
-## 🙏 Credits
+## Credits
 
 CodeNotchLive is built on [**Codenotch**](https://github.com/vinzdg/codenotch) by Vinz, the macOS app that pins your AI usage limits to the notch. Every provider integration and Phone Link itself are Codenotch's; this repository adds the iPhone app and the relay, and shares Codenotch's ring drawing through the [`codenotch`](codenotch) submodule. MIT licensed, like Codenotch.
 

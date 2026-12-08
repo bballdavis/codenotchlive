@@ -39,6 +39,9 @@ final class UsageModel {
     private(set) var snapshot: UsageSnapshot?
     private(set) var relaySources: [RelaySource] = []
     private(set) var isDemo = false
+    /// When the demo rings started: they climb from there, as a Mac's would.
+    private var demoStarted = Date.now
+    private var demoTicker: Task<Void, Never>?
     private(set) var liveID: String?
     private(set) var isBusy = false
     var selectedID: String?
@@ -168,7 +171,7 @@ final class UsageModel {
         }
         liveID = Activity<RingActivity>.running.first?.id
         if isDemo {
-            await show(.demo)
+            await show(demoReading())
             return
         }
         guard let connection else { return }
@@ -356,10 +359,26 @@ final class UsageModel {
         // Demo rings would be overwritten by the relay's real ones.
         await unregisterActivity()
         isDemo = true
+        demoStarted = .now
         dismissMessage()
         refreshFailed = false
         selectedID = "claude"
-        await show(.demo)
+        await show(demoReading())
+        // The demo has no Mac to wait on: it moves on its own every few
+        // seconds, so the dashboard and a Live Activity change as you look.
+        // It stops once a pairing or a disconnect ends the demo.
+        demoTicker?.cancel()
+        demoTicker = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                guard let self, self.isDemo else { return }
+                await self.show(self.demoReading())
+            }
+        }
+    }
+
+    private func demoReading() -> UsageSnapshot {
+        .demo(elapsed: Date.now.timeIntervalSince(demoStarted))
     }
 
     func disconnect() async {
@@ -624,8 +643,22 @@ private enum ActivityStarts {
 }
 
 extension UsageSnapshot {
-    static var demo: Self {
-        let now = Date.now
+    static var demo: Self { demo(elapsed: 0) }
+
+    /// Sample readings `elapsed` seconds after the demo started. Limits climb
+    /// as a busy afternoon would spend them, a little faster than life so the
+    /// rings move within a minute, and start over once they near the top, as
+    /// a reset would. Reset times count down from when the demo began, and
+    /// the session works, then waits on you, then works again.
+    static func demo(elapsed: TimeInterval, now: Date = .now) -> Self {
+        let began = now.addingTimeInterval(-elapsed)
+        let minutes = elapsed / 60
+        func climbing(from start: Double, perMinute: Double) -> Double {
+            let span = 0.92 - start
+            return start + (minutes * perMinute).truncatingRemainder(dividingBy: span)
+        }
+        let cycle = elapsed.truncatingRemainder(dividingBy: 60)
+        let waiting = cycle >= 40
         let calendar = Calendar.current
         func days(_ millions: [Int]) -> [TokenHistory.Day] {
             millions.enumerated().compactMap { index, tokens in
@@ -638,16 +671,20 @@ extension UsageSnapshot {
         }
         let claude = Provider(id: "claude", displayName: "Claude", fidelity: "official", status: .init(kind: "ok"),
                               windows: [
-                                .init(id: "five", label: "Current session", usedFraction: 0.06,
-                                      resetsAt: now.addingTimeInterval(7_200).ISO8601Format()),
-                                .init(id: "week", label: "All models", usedFraction: 0.44,
-                                      resetsAt: now.addingTimeInterval(186_000).ISO8601Format()),
-                                .init(id: "fable", label: "Fable", usedFraction: 0.34,
-                                      resetsAt: now.addingTimeInterval(186_000).ISO8601Format())
+                                .init(id: "five", label: "Current session",
+                                      usedFraction: climbing(from: 0.06, perMinute: 0.12),
+                                      resetsAt: began.addingTimeInterval(7_200).ISO8601Format()),
+                                .init(id: "week", label: "All models",
+                                      usedFraction: climbing(from: 0.44, perMinute: 0.02),
+                                      resetsAt: began.addingTimeInterval(186_000).ISO8601Format()),
+                                .init(id: "fable", label: "Fable",
+                                      usedFraction: climbing(from: 0.34, perMinute: 0.015),
+                                      resetsAt: began.addingTimeInterval(186_000).ISO8601Format())
                               ], headlineId: "five", block: nil, account: nil, glyph: "claude",
                               fiveHourId: "five", weeklyId: "week",
                               tokenHistory: .init(lifetime: 20_160_000_000, peak: 1_800_000_000,
-                                                  currentStreakDays: 6, longestStreakDays: 32, today: 19_000_000,
+                                                  currentStreakDays: 6, longestStreakDays: 32,
+                                                  today: 19_000_000 + Int(elapsed) * 40_000,
                                                   days: days([0, 0, 249, 428, 831, 133, 179, 283, 106, 0,
                                                               427, 181, 0, 105, 0, 116, 264, 65, 12, 0,
                                                               30, 20, 1_800, 42, 25, 30, 1, 173, 138, 19])),
@@ -655,10 +692,12 @@ extension UsageSnapshot {
                                               rows: [.init(name: "Plinx", percent: 100, cost: 0.23)]))
         let codex = Provider(id: "codex", displayName: "Codex", fidelity: "official", status: .init(kind: "ok"),
                              windows: [
-                                .init(id: "five", label: "5-hour limit", usedFraction: 0.20,
-                                      resetsAt: now.addingTimeInterval(9_600).ISO8601Format()),
-                                .init(id: "week", label: "Weekly limit", usedFraction: 0.42,
-                                      resetsAt: now.addingTimeInterval(220_000).ISO8601Format())
+                                .init(id: "five", label: "5-hour limit",
+                                      usedFraction: climbing(from: 0.20, perMinute: 0.06),
+                                      resetsAt: began.addingTimeInterval(9_600).ISO8601Format()),
+                                .init(id: "week", label: "Weekly limit",
+                                      usedFraction: climbing(from: 0.42, perMinute: 0.01),
+                                      resetsAt: began.addingTimeInterval(220_000).ISO8601Format())
                              ], headlineId: "five", block: nil, account: nil, glyph: "openai",
                              fiveHourId: "five", weeklyId: "week",
                              tokenHistory: .init(lifetime: 2_410_000_000, peak: 104_000_000,
@@ -667,12 +706,14 @@ extension UsageSnapshot {
                                                  days: days([21, 10, 4, 0, 6, 18, 35, 0, 4, 0,
                                                              0, 104, 8, 0, 11, 12, 8, 13, 10, 0,
                                                              20, 29, 38, 59, 30, 16, 11, 30, 25, 8])),
-                             resetCredits: .init(availableCount: 2, nextExpiry: now.addingTimeInterval(864_000), checkedAt: nil))
+                             resetCredits: .init(availableCount: 2, nextExpiry: began.addingTimeInterval(864_000), checkedAt: nil))
         let cursor = Provider(id: "cursor", displayName: "Cursor", fidelity: "official", status: .init(kind: "ok"),
-                              windows: [.init(id: "plan", label: "Plan usage", usedFraction: 0.33)],
+                              windows: [.init(id: "plan", label: "Plan usage",
+                                              usedFraction: climbing(from: 0.33, perMinute: 0.01))],
                               headlineId: "plan", block: nil, account: nil, glyph: "cursor")
         let session = Session(id: "demo-session", name: "App Store Connect review", detail: "Desktop · Plinx",
-                              state: "busy", waitingFor: nil, since: now.addingTimeInterval(-240).ISO8601Format(),
+                              state: waiting ? "waiting" : "busy", waitingFor: nil,
+                              since: now.addingTimeInterval(waiting ? 40 - cycle : -240 - cycle).ISO8601Format(),
                               providerID: claude.id)
         return Self(server: .init(name: "Demo Mac", version: "1", generatedAt: now.ISO8601Format(), demo: true),
                     providers: [claude, codex, cursor], sessions: [session],

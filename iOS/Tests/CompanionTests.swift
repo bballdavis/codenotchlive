@@ -63,6 +63,34 @@ final class CompanionTests: XCTestCase {
         XCTAssertGreaterThan(UsageModel.firstContent(state, now: hourLater).staleDate ?? .distantPast, hourLater)
     }
 
+    // MARK: Demo rings
+
+    /// The demo moves as a Mac would: limits climb over a minute, start over
+    /// short of full, and reset times count down rather than staying put.
+    func testDemoRingsMoveOverTime() throws {
+        let now = Date.now
+        func session(_ snapshot: UsageSnapshot) throws -> PhoneLinkSnapshot.Window {
+            let claude = try XCTUnwrap(snapshot.providers.first { $0.id == "claude" })
+            return try XCTUnwrap(claude.windows.first { $0.id == "five" })
+        }
+        let start = try session(.demo(elapsed: 0, now: now))
+        let later = try session(.demo(elapsed: 60, now: now.addingTimeInterval(60)))
+        XCTAssertEqual(start.usedFraction ?? 0, 0.06, accuracy: 0.001)
+        XCTAssertGreaterThan(later.usedFraction ?? 0, start.usedFraction ?? 0)
+        XCTAssertEqual(start.resetsAt, later.resetsAt)
+        for minute in stride(from: 0.0, through: 600, by: 7) {
+            for provider in UsageSnapshot.demo(elapsed: minute * 60, now: now).providers {
+                for window in provider.windows {
+                    XCTAssertLessThan(window.usedFraction ?? 0, 0.93, "\(provider.id) \(window.id) at \(minute) min")
+                }
+            }
+        }
+        let working = UsageSnapshot.demo(elapsed: 10, now: now).sessions.first?.state
+        let waiting = UsageSnapshot.demo(elapsed: 50, now: now).sessions.first?.state
+        XCTAssertEqual(working, "busy")
+        XCTAssertEqual(waiting, "waiting")
+    }
+
     // MARK: Sealed relay pushes
 
     private struct SealVectors: Decodable {
