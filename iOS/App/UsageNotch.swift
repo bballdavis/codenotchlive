@@ -138,14 +138,37 @@ enum UsageDashboardLayout {
 
     /// How wide the hardware at the top of the screen is, which the notch has
     /// to swallow. iOS says only where the safe area starts, so the width is
-    /// read off that: a Dynamic Island's phones start it 59pt down or more, a
-    /// notched phone's 44–50pt, and anything else has nothing up there.
+    /// read off that: a Dynamic Island's phones start it 59–68pt down, a
+    /// notched phone's 44–50pt. Deeper is a status bar of its own, and
+    /// shallower a plain status bar, with nothing up there either way.
     static func cutoutWidth(topInset: CGFloat) -> CGFloat {
         switch topInset {
+        case statusBarOfItsOwn...: return 0
         case 58...: return 126
         case 44..<58: return 210
         default: return 0
         }
+    }
+
+    /// A top inset this deep is deeper than any Dynamic Island needs: a status
+    /// bar of its own, as the open iPhone Duo's is in portrait (82pt), with its
+    /// clock and icons at its end and nothing in the middle.
+    static let statusBarOfItsOwn: CGFloat = 76
+
+    /// The black band along the top the notch hangs from: the status bar,
+    /// where the Dynamic Island, the notch or a plain status bar's clock sits
+    /// in its middle, so the notch hangs below them. A status bar of its own
+    /// has nothing there: the notch hangs from the top of the glass, and the
+    /// bar shows the backdrop like the rest of the screen.
+    static func topBand(topInset: CGFloat) -> CGFloat {
+        topInset >= statusBarOfItsOwn ? 0 : topInset
+    }
+
+    /// What the notch keeps clear of at either end when it rises into a status
+    /// bar of its own: the bar's items, in its outer fifth (the Duo's clock
+    /// starts 82% of the way across).
+    static func statusBarClearance(topInset: CGFloat, screenWidth: CGFloat) -> CGFloat {
+        topInset >= statusBarOfItsOwn ? screenWidth / 5 : 0
     }
 }
 
@@ -167,7 +190,9 @@ struct UsageCardRow: Equatable {
 /// the phone's own: the status bar is the bezel's, black from edge to edge
 /// with the notch hanging from it, so `depth` is the bezel's inset plus the
 /// Mac's body; and it is never narrower than the hardware above it, so with
-/// one provider the Dynamic Island still sits over it.
+/// one provider the Dynamic Island still sits over it. Where the status bar
+/// is a bar of its own, there's no band, and the notch rises into the bar
+/// between its items.
 struct UsageNotchLayout: Equatable {
     let edge: UsageNotchEdge
     let visible: Range<Int>
@@ -188,12 +213,15 @@ struct UsageNotchLayout: Equatable {
     /// A cell's height inside it.
     let cellExtent: CGFloat
 
+    /// `clearance` is kept free at either end of the screen, for a status
+    /// bar's items when the notch rises into the bar.
     init(count: Int, selected: Int, screenWidth: CGFloat, edge: UsageNotchEdge,
-         bezelInset: CGFloat, cutoutWidth: CGFloat, weeklyLine: Bool = false) {
+         bezelInset: CGFloat, cutoutWidth: CGFloat, clearance: CGFloat = 0, weeklyLine: Bool = false) {
         let notchEdge = edge.notchEdge
         let cell = NotchLayout.cellAlong(for: notchEdge)
         let spacing = NotchLayout.cellSpacing
-        let capacity = max(1, Int((screenWidth - NotchLayout.shapeLength(cellCount: 0, edge: notchEdge) + spacing)
+        let room = screenWidth - 2 * clearance
+        let capacity = max(1, Int((room - NotchLayout.shapeLength(cellCount: 0, edge: notchEdge) + spacing)
                                   / (cell + spacing)))
         let overflow = count > capacity
         let visible = UsageDashboardLayout.visibleRange(count: count, capacity: capacity - (overflow ? 1 : 0),
@@ -202,7 +230,7 @@ struct UsageNotchLayout: Equatable {
         let wraps = cutoutWidth > 0
             ? cutoutWidth + 2 * NotchLayout.ringMargin(for: notchEdge) + 2 * NotchLayout.curlRadius
             : 0
-        let length = min(screenWidth, max(natural, wraps))
+        let length = min(room, max(natural, wraps))
         self.edge = edge
         self.visible = visible
         hasOverflow = overflow

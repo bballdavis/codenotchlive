@@ -386,6 +386,25 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 47), 210)
         XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 20), 0)
         XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 0), 0)
+        XCTAssertEqual(UsageDashboardLayout.cutoutWidth(topInset: 82), 0)
+
+        // The band the notch hangs from is the status bar wherever something
+        // sits in its middle, and gone where the bar is one of its own.
+        XCTAssertEqual(UsageDashboardLayout.topBand(topInset: 62), 62)
+        XCTAssertEqual(UsageDashboardLayout.topBand(topInset: 47), 47)
+        XCTAssertEqual(UsageDashboardLayout.topBand(topInset: 20), 20)
+        XCTAssertEqual(UsageDashboardLayout.topBand(topInset: 82), 0)
+        XCTAssertEqual(UsageDashboardLayout.statusBarClearance(topInset: 62, screenWidth: 402), 0)
+
+        // An iPhone Duo open in portrait: the notch rises into the status bar
+        // and stays clear of its clock, an overflow cell taking the rest.
+        let clearance = UsageDashboardLayout.statusBarClearance(topInset: 82, screenWidth: 669)
+        let portrait = UsageNotchLayout(count: 6, selected: 0, screenWidth: 669, edge: .top,
+                                        bezelInset: UsageDashboardLayout.topBand(topInset: 82), cutoutWidth: 0,
+                                        clearance: clearance)
+        XCTAssertLessThanOrEqual(portrait.length / 2, 669 * 0.82 - 669 / 2)
+        XCTAssertTrue(portrait.hasOverflow)
+        XCTAssertEqual(portrait.depth, NotchLayout.bodyDepth(for: .top), accuracy: 0.001)
 
         // An iPhone Duo open: no cutout, the rings centred on the glass.
         let open = UsageNotchLayout(count: 3, selected: 1, screenWidth: 951, edge: .top,
