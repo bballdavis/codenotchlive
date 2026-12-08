@@ -58,12 +58,35 @@ extension View {
     /// The mark follows the scroll view's own geometry, which needs iOS 18;
     /// earlier releases keep the system spinner.
     func markRefreshable(markCentre: CGFloat, action: @escaping () async -> Void) -> some View {
-        modifier(MarkRefreshable(markCentre: markCentre, action: action))
+        modifier(MarkRefreshable(placement: .at(markCentre), action: action))
+    }
+
+    /// The same, with the mark midway in the space the pull opens: between
+    /// the scroll view's top and what starts `contentInset` down the content.
+    /// It stays there while the refresh holds that space open.
+    func markRefreshable(midwayAbove contentInset: CGFloat, action: @escaping () async -> Void) -> some View {
+        modifier(MarkRefreshable(placement: .midwayAbove(contentInset), action: action))
     }
 }
 
 private struct MarkRefreshable: ViewModifier {
-    var markCentre: CGFloat
+    enum Placement {
+        /// This far down from the top of the content.
+        case at(CGFloat)
+        /// Midway between the scroll view's top and this far down the content.
+        case midwayAbove(CGFloat)
+
+        /// The mark's centre below the scroll view's top, with the content's
+        /// top `top` below it.
+        func centre(top: CGFloat) -> CGFloat {
+            switch self {
+            case .at(let centre): top + centre
+            case .midwayAbove(let inset): (top + inset) / 2
+            }
+        }
+    }
+
+    var placement: Placement
     var action: () async -> Void
 
     /// One lap of the signal, and the least time a refresh shows for.
@@ -120,7 +143,7 @@ private struct MarkRefreshable: ViewModifier {
         .scaleEffect(run == nil ? 0.7 + 0.3 * drawnIn : 1)
         .opacity(refreshing ? 1 : min(drawnIn * 2, 1))
         .animation(.easeOut(duration: 0.3), value: refreshing)
-        .offset(y: pull.top + markCentre - Self.size / 2)
+        .offset(y: placement.centre(top: pull.top) - Self.size / 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
         .allowsHitTesting(false)
