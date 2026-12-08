@@ -1,0 +1,34 @@
+# CodeNotchLive relay: reach your Mac's usage rings from anywhere.
+#
+#   cp .env.example .env   # then fill in your hostname and your Mac's address
+#   docker compose up -d
+#
+# Put an HTTPS reverse proxy in front of the device API (port 8794 here) and
+# keep the dashboard (8795) on loopback or behind a sign-in proxy. See
+# https://bballdavis.github.io/codenotchlive/managed-relay/ for Caddy and
+# Traefik examples.
+services:
+  relay:
+    image: ghcr.io/bballdavis/codenotchlive-relay:latest
+    # Or build it from this checkout instead of pulling:
+    # build: ./managed
+    ports:
+      - "127.0.0.1:8794:8080" # device API: forward HTTPS here from your proxy
+      - "127.0.0.1:8795:8081" # dashboard: http://127.0.0.1:8795 on this host
+    environment:
+      RELAY_DEVICE_ORIGIN: ${RELAY_DEVICE_ORIGIN:?set RELAY_DEVICE_ORIGIN in .env}
+      RELAY_ADMIN_ORIGIN: ${RELAY_ADMIN_ORIGIN:-http://127.0.0.1:8795}
+      RELAY_ADMIN_TOKEN: ${RELAY_ADMIN_TOKEN:-}
+      RELAY_MAC_NETWORKS: ${RELAY_MAC_NETWORKS:?set RELAY_MAC_NETWORKS in .env}
+      RELAY_APP_ATTEST_APP_ID: ${RELAY_APP_ATTEST_APP_ID:-Z8F9MLDQGX.com.bballdavis.codenotchlive}
+      RELAY_APP_ATTEST_MIN_BUILD: ${RELAY_APP_ATTEST_MIN_BUILD:-1}
+      RELAY_APP_ATTEST_ALLOW_DEVELOPMENT: ${RELAY_APP_ATTEST_ALLOW_DEVELOPMENT:-0}
+    volumes:
+      - state:/state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+volumes:
+  state:

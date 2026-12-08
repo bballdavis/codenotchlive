@@ -3,7 +3,7 @@ name: Companion CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,20 @@ jobs:
         with:
           name: companion-docs
           path: docs/build
+
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: relay/managed/go.mod
+          cache-dependency-path: relay/managed/go.sum
+      - run: go vet ./...
+        working-directory: relay/managed
+      - run: go test ./...
+        working-directory: relay/managed
+      - run: docker build relay/managed
 
   apple:
     runs-on: macos-26
