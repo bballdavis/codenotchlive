@@ -53,7 +53,9 @@ final class CompanionTests: XCTestCase {
             let expected = full.activityContent(
                 islandTrailing: try XCTUnwrap(IslandTrailing(rawValue: vector.islandTrailing)),
                 pinnedID: vector.pinnedId,
-                background: try XCTUnwrap(LiveBackground(rawValue: vector.background)))
+                background: try XCTUnwrap(LiveBackground(rawValue: vector.background)),
+                // The relay doesn't carry the size: the widget reads it here.
+                size: .stored)
             XCTAssertEqual(pushed, expected, vector.name)
             XCTAssertEqual(pushed.rings.count, 5, vector.name)
             XCTAssertEqual(pushed.remainingCount, 1, vector.name)
@@ -261,6 +263,34 @@ final class CompanionTests: XCTestCase {
         XCTAssertTrue(LiveNotchCard.isLive(state, stale: false, now: state.updatedAt.addingTimeInterval(240)))
         XCTAssertFalse(LiveNotchCard.isLive(state, stale: false, now: state.updatedAt.addingTimeInterval(300)))
         XCTAssertFalse(LiveNotchCard.isLive(state, stale: true, now: state.updatedAt))
+    }
+
+    func testActivityCarriesTheChosenSizeAndOlderStatesReadAsCompact() throws {
+        let snapshot = sample([provider("a", fraction: 0.4)])
+        let large = snapshot.activityContent(size: .large)
+        let decoded = try JSONDecoder().decode(RingActivity.ContentState.self, from: JSONEncoder().encode(large))
+        XCTAssertEqual(decoded.lockScreenSize, .large)
+        let compact = try JSONEncoder().encode(snapshot.activityContent())
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: compact) as? [String: Any])
+        XCTAssertNil(object["size"])
+        XCTAssertEqual(try JSONDecoder().decode(RingActivity.ContentState.self, from: compact).lockScreenSize,
+                       .compact)
+    }
+
+    func testLargeLockScreenCardHangsItsNotchAsDeepAsTheBareIsland() {
+        let snapshot = sample([provider("a", fraction: 0.4)])
+        let compact = LiveNotchCard.height(snapshot.activityContent(), width: 360, place: .lockScreen)
+        let large = LiveNotchCard.height(snapshot.activityContent(size: .large), width: 360, place: .lockScreen)
+        XCTAssertEqual(compact, 61)
+        // Deeper by what the bare island takes back from the camera's row.
+        XCTAssertEqual(large - compact, LiveNotchCard.cameraRow - LiveNotchCard.band)
+        // The island keeps one size, whatever the lock screen's.
+        for place in [LiveNotchCard.Place.island, .bareIsland] {
+            XCTAssertEqual(LiveNotchCard.height(snapshot.activityContent(size: .large), width: 374, place: place),
+                           LiveNotchCard.height(snapshot.activityContent(), width: 374, place: place))
+        }
+        XCTAssertEqual(LiveNotchCard.height(snapshot.activityContent(), width: 374, place: .bareIsland),
+                       LiveNotchCard.height(snapshot.activityContent(), width: 374, place: .island))
     }
 
     func testActivityCarriesTheChosenBackgroundAndOlderStatesReadAsBackdrop() throws {

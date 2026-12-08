@@ -11,6 +11,7 @@ struct SettingsSheet: View {
     /// The provider pinned to the island's left; empty for the fullest ring.
     @Binding var islandProvider: String
     @AppStorage(LiveBackground.storageKey) private var liveBackground = LiveBackground.backdrop
+    @AppStorage(LiveSize.storageKey, store: AppGroup.defaults) private var liveSize = LiveSize.compact
     @AppStorage(GoLiveAutomatically.storageKey) private var goLiveAutomatically = false
     /// Closes settings and opens pairing.
     let pair: () -> Void
@@ -43,6 +44,7 @@ struct SettingsSheet: View {
         .onChange(of: islandTrailing) { Task { await model.islandChanged() } }
         .onChange(of: islandProvider) { Task { await model.islandChanged() } }
         .onChange(of: liveBackground) { Task { await model.islandChanged() } }
+        .onChange(of: liveSize) { Task { await model.lockScreenSizeChanged() } }
     }
 
     // MARK: - Connection
@@ -200,7 +202,18 @@ struct SettingsSheet: View {
                                 : "With one provider, the island shows its percentage beside the ring.") {
             VStack(alignment: .leading, spacing: 10) {
                 SettingsSubheading("Lock Screen")
-                LockScreenPreview(state: islandTrailing == .secondRing ? rings : percent)
+                // Each size drawn as it will be, so the two can be held up
+                // against each other.
+                ChoiceTile(title: "Compact", selected: liveSize == .compact, previewHeight: nil) {
+                    liveSize = .compact
+                } preview: {
+                    LockScreenPreview(state: lockScreen(.compact))
+                }
+                ChoiceTile(title: "Large", selected: liveSize == .large, previewHeight: nil) {
+                    liveSize = .large
+                } preview: {
+                    LockScreenPreview(state: lockScreen(.large))
+                }
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -244,6 +257,12 @@ struct SettingsSheet: View {
 
             if preview.providers.count > 1 { islandRingPicker }
         }
+    }
+
+    /// The lock screen's card at `size`, from the reading on screen.
+    private func lockScreen(_ size: LiveSize) -> RingActivity.ContentState {
+        preview.activityContent(islandTrailing: islandTrailing, pinnedID: pinnedID, background: liveBackground,
+                                size: size)
     }
 
     /// A strip of backdrop just deep enough to hang the island in.
@@ -512,7 +531,8 @@ private struct ValueRow: View {
 private struct ChoiceTile<Preview: View>: View {
     let title: LocalizedStringKey
     let selected: Bool
-    var previewHeight: CGFloat = 96
+    /// Nil for a preview that sizes itself.
+    var previewHeight: CGFloat? = 96
     let action: () -> Void
     @ViewBuilder let preview: Preview
 

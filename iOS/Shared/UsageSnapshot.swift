@@ -69,7 +69,8 @@ extension PhoneLinkSnapshot {
     func activityContent(previousID: String? = nil,
                          islandTrailing: IslandTrailing = .secondRing,
                          pinnedID: String? = nil,
-                         background: LiveBackground = .backdrop) -> RingActivity.ContentState {
+                         background: LiveBackground = .backdrop,
+                         size: LiveSize = .compact) -> RingActivity.ContentState {
         let candidates = providers.compactMap { provider -> (Provider, Window, Double)? in
             guard let window = provider.compactWindow, let fraction = window.fraction else { return nil }
             return (provider, window, fraction)
@@ -89,7 +90,8 @@ extension PhoneLinkSnapshot {
         }, compact: selected.map { $0.0.ring(window: $0.1).compactCopy },
            remainingCount: max(0, providers.count - 5), settings: settings, updatedAt: server.readingDate,
            secondary: runnerUp.map { $0.0.ring(window: $0.1).compactCopy },
-           background: background == .backdrop ? nil : background)
+           background: background == .backdrop ? nil : background,
+           size: size == .compact ? nil : size)
 
         // Leave room for ActivityKit attributes within the 4 KB combined limit.
         while let data = try? JSONEncoder().encode(state), data.count > 3_500, !state.rings.isEmpty {
@@ -147,6 +149,24 @@ enum LiveBackground: String, Codable, CaseIterable {
     }
 }
 
+/// How tall the lock screen's card is. A phone setting, kept in the App Group
+/// so the widget reads it too: a relay's push doesn't carry it, and the widget
+/// fills it in as it opens one.
+enum LiveSize: String, Codable, CaseIterable {
+    /// The notch as deep as a ring and its insets: the card the island has
+    /// on a phone with a Dynamic Island.
+    case compact
+    /// The notch as deep as the iPhone Duo's island, with the rings and their
+    /// readings grown into it.
+    case large
+
+    static let storageKey = "liveSize"
+
+    static var stored: LiveSize {
+        AppGroup.defaults.string(forKey: storageKey).flatMap(LiveSize.init(rawValue:)) ?? .compact
+    }
+}
+
 /// What the Dynamic Island shows on the right of its ring. A phone setting:
 /// the Mac has no island.
 enum IslandTrailing: String, CaseIterable {
@@ -185,8 +205,12 @@ struct RingActivity: ActivityAttributes {
         /// What shows either side of the notch. Optional so a Live Activity
         /// started before there was a choice still decodes: nil is the backdrop.
         var background: LiveBackground? = nil
+        /// The lock screen card's size. Optional so an activity started before
+        /// there was a choice still decodes: nil is compact.
+        var size: LiveSize? = nil
 
         var surface: LiveBackground { background ?? .backdrop }
+        var lockScreenSize: LiveSize { size ?? .compact }
     }
 
     /// How long a reading counts as live: the card's green dot. Past it the
@@ -213,7 +237,7 @@ struct RingActivity: ActivityAttributes {
 /// In an extension so the memberwise initializer stays.
 extension RingActivity.ContentState {
     private enum CodingKeys: String, CodingKey {
-        case rings, compact, remainingCount, settings, updatedAt, secondary, background, sealed
+        case rings, compact, remainingCount, settings, updatedAt, secondary, background, size, sealed
     }
 
     init(from decoder: Decoder) throws {
@@ -244,7 +268,8 @@ extension RingActivity.ContentState {
                   settings: try container.decode(PhoneLinkRingSettings.self, forKey: .settings),
                   updatedAt: try container.decode(Date.self, forKey: .updatedAt),
                   secondary: try container.decodeIfPresent(RingReading.self, forKey: .secondary),
-                  background: try container.decodeIfPresent(LiveBackground.self, forKey: .background))
+                  background: try container.decodeIfPresent(LiveBackground.self, forKey: .background),
+                  size: try container.decodeIfPresent(LiveSize.self, forKey: .size))
     }
 
     func encode(to encoder: Encoder) throws {
@@ -256,5 +281,6 @@ extension RingActivity.ContentState {
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(secondary, forKey: .secondary)
         try container.encodeIfPresent(background, forKey: .background)
+        try container.encodeIfPresent(size, forKey: .size)
     }
 }

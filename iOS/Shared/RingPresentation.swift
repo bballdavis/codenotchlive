@@ -240,7 +240,8 @@ struct LiveNotchCard: View {
         /// iPhone Duo's. That row is black for nothing, so the backdrop
         /// takes it up to a band as deep as the rim, the notch hangs from that,
         /// and the rings grow into the depth. The notch's bottom edge stays
-        /// where the island's is.
+        /// where the island's is. The large lock screen card's notch is as
+        /// deep.
         case bareIsland
         /// In Settings, where there's no wallpaper for glass to show.
         case preview
@@ -291,10 +292,12 @@ struct LiveNotchCard: View {
         var surfaceTop: CGFloat { min(0, bandBottom) }
     }
 
-    private static func geometry(_ place: Place) -> Geometry {
+    /// `size` is the lock screen card's; the island has one size.
+    private static func geometry(_ place: Place, size: LiveSize) -> Geometry {
         switch place {
         case .lockScreen, .preview:
-            return Geometry(bandBottom: band, fallbackWidth: 360)
+            return Geometry(bandBottom: band, depth: size == .large ? Geometry.deepDepth : Geometry.fullDepth,
+                            fallbackWidth: 360)
         case .island:
             // The island's rim and the camera's row are black already: they
             // are the band, and the notch hangs from the region's top.
@@ -312,7 +315,7 @@ struct LiveNotchCard: View {
     /// notch keeps its depth at any width, and the rings shrink inside it.
     /// Without rings, the word sits where they would.
     static func height(_ state: RingActivity.ContentState, width: CGFloat, place: Place) -> CGFloat {
-        let geometry = geometry(place)
+        let geometry = geometry(place, size: state.lockScreenSize)
         return geometry.notchBottom + geometry.bottomPad
     }
 
@@ -362,7 +365,7 @@ struct LiveNotchCard: View {
 
     private static func row(_ state: RingActivity.ContentState, stale: Bool, width: CGFloat, place: Place,
                             now: Date = .now) -> Row {
-        let geometry = geometry(place)
+        let geometry = geometry(place, size: state.lockScreenSize)
         let shown = shown(state)
         let readings = state.settings.showsReading
         let cells = shown.rings.map { reading -> Row.Cell in
@@ -397,7 +400,7 @@ struct LiveNotchCard: View {
     var body: some View {
         // One view, sized from the width it's offered.
         WidthDrivenLayout(height: { Self.height(state, width: $0, place: place) },
-                          fallbackWidth: Self.geometry(place).fallbackWidth) {
+                          fallbackWidth: Self.geometry(place, size: state.lockScreenSize).fallbackWidth) {
             GeometryReader { proxy in
                 card(width: proxy.size.width, height: proxy.size.height)
             }
@@ -407,7 +410,7 @@ struct LiveNotchCard: View {
     }
 
     private func card(width: CGFloat, height: CGFloat) -> some View {
-        let geometry = Self.geometry(place)
+        let geometry = Self.geometry(place, size: state.lockScreenSize)
         let row = Self.row(state, stale: stale, width: width, place: place)
         let ring = Metrics.ring * row.scale
         let bandTop = -(geometry.above + NotchLayout.bezelBleed)

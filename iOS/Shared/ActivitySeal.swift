@@ -21,7 +21,8 @@ enum ActivitySeal {
         var state: RingActivity.ContentState {
             snapshot.activityContent(islandTrailing: IslandTrailing(rawValue: islandTrailing) ?? .secondRing,
                                      pinnedID: pinnedId,
-                                     background: LiveBackground(rawValue: background) ?? .backdrop)
+                                     background: LiveBackground(rawValue: background) ?? .backdrop,
+                                     size: LiveSize.stored)
         }
     }
 
@@ -74,6 +75,22 @@ enum PushTrace {
 }
 #endif
 
+/// The App Group the app shares with its widget, named by the target's
+/// Info.plist.
+enum AppGroup {
+    static var identifier: String? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "CodeNotchAppGroup") as? String,
+              !group.isEmpty, !group.contains("$(") else { return nil }
+        return group
+    }
+
+    /// The group's defaults, for settings the widget reads as it draws; the
+    /// app's own where a build has no group.
+    static var defaults: UserDefaults {
+        identifier.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+    }
+}
+
 /// The key a relay seals this phone's Live Activity with: one per relay
 /// pairing, in a file in the App Group the app shares with its widget. The
 /// widget that draws a Live Activity runs without the Keychain (every SecItem
@@ -83,8 +100,7 @@ enum PushTrace {
 enum ActivityKey {
     /// The key's file, in the App Group named by the target's Info.plist.
     private static var url: URL? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "CodeNotchAppGroup") as? String,
-              !group.isEmpty, !group.contains("$("),
+        guard let group = AppGroup.identifier,
               let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else { return nil }
         return container.appending(path: "Library/Application Support/CodeNotchLive/activity-key")

@@ -330,9 +330,16 @@ final class UsageModel {
         for activity in Activity<RingActivity>.activities {
             let state = result.activityContent(previousID: activity.content.state.compact?.id,
                                                islandTrailing: .stored, pinnedID: IslandProvider.stored,
-                                               background: .stored)
+                                               background: .stored, size: .stored)
             await activity.update(content(state))
         }
+    }
+
+    /// Redraws a running Live Activity after the lock screen card's size
+    /// changes. The relay needn't hear of it: the widget reads the size itself
+    /// as it opens a push.
+    func lockScreenSizeChanged() async {
+        if let snapshot { await show(snapshot) }
     }
 
     /// Redraws a running Live Activity after an island setting changes, and
@@ -414,7 +421,7 @@ final class UsageModel {
             return
         }
         let initial = content(snapshot.activityContent(islandTrailing: .stored, pinnedID: IslandProvider.stored,
-                                                       background: .stored))
+                                                       background: .stored, size: .stored))
         do {
             // A relay can push to the activity once it has its token. Ask for
             // one on any relay pairing: the relay may turn push on later.
