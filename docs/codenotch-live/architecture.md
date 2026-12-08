@@ -27,12 +27,12 @@ main ring uses a different window. The app and widget use the same activity
 projection. The full app shows all delivered providers in Mac order, and the
 activity card shows as many rings as fit with a count for the rest.
 
-## Upstream code
+## Codenotch code
 
-The fork compiles Codenotch’s Phone Link crypto, wire types, quota colors,
-ring arc, percentage formatting, and provider glyphs from `Sources/` into
-the iOS targets. Changes to provider adapters, sign-in, and polling land on
-the Mac through ordinary upstream merges. The iPhone consumes those readings
+The iOS targets compile Codenotch’s Phone Link crypto, wire types, quota
+colors, ring arc, percentage formatting, and provider glyphs from the
+[`codenotch` submodule](codenotch.md). Changes to provider adapters, sign-in,
+and polling reach the Mac through Codenotch itself. The iPhone consumes those readings
 without adding a provider SDK, account login, or separate Mac daemon.
 The Mac remains the authority for Phone Link pairing and provider readings.
 The [managed relay](managed-relay.md) adds its own phone enrollment, Mac

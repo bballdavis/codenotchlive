@@ -25,39 +25,39 @@ targets:
       - path: App
         excludes: ["Simulator.entitlements", "Device.entitlements"]
       - Shared
-      - ../Sources/PhoneLink/PhoneLinkCrypto.swift
-      - &ringSettings ../Sources/PhoneLink/PhoneLinkRingSettings.swift
-      - &snapshot ../Sources/PhoneLink/PhoneLinkSnapshot.swift
-      - &percent ../Sources/Model/Percent.swift
-      - &palette ../Sources/DesignSystem/Palette.swift
-      - &design ../Sources/DesignSystem/Design.swift
-      - &glyph ../Sources/Providers/ProviderGlyph.swift
-      - &outline ../Sources/Providers/GlyphOutline.swift
-      - &band ../Sources/Model/UsageBand.swift
-      - &arc ../Sources/Features/UsageRingArc.swift
-      - &assets ../Sources/Assets.xcassets
-      - &sharedProviderRing ../Sources/Features/ProviderRing.swift
-      - &sharedBusyWave ../Sources/Features/BusyWave.swift
-      - &sharedNotchMotion ../Sources/Notch/NotchMotion.swift
-      - &sharedNotchLayout ../Sources/Notch/NotchLayout.swift
-      - &sharedNotchEdge ../Sources/Notch/NotchEdge.swift
-      - &sideNotchShape ../Sources/Notch/SideNotchShape.swift
-      - ../Sources/Notch/NotchSurface.swift
-      - &sharedTypography ../Sources/DesignSystem/Typography.swift
-      - &sharedActivitySummary ../Sources/Sessions/ActivitySummary.swift
-      - &sharedAgentSession ../Sources/Sessions/AgentSession.swift
-      - &sharedAccentColor ../Sources/Settings/AccentColor.swift
-      - &sharedBusyIndicatorStyle ../Sources/Settings/BusyIndicatorStyle.swift
-      - &sharedColorTransitionStyle ../Sources/Settings/ColorTransitionStyle.swift
-      - &sharedWeeklyRing ../Sources/Settings/WeeklyRing.swift
-      - ../Sources/Settings/NotchSurfaceStyle.swift
-      - ../Sources/Settings/AppLanguage.swift
-      - ../Sources/Features/UsageCardComponents.swift
-      - ../Sources/Features/TooltipTail.swift
-      - ../Sources/Model/ResetCopy.swift
-      - ../Sources/Model/ElapsedCopy.swift
-      - ../Sources/L10n.swift
-      - ../Sources/Localizable.xcstrings
+      - ../codenotch/Sources/PhoneLink/PhoneLinkCrypto.swift
+      - &ringSettings ../codenotch/Sources/PhoneLink/PhoneLinkRingSettings.swift
+      - &snapshot ../codenotch/Sources/PhoneLink/PhoneLinkSnapshot.swift
+      - &percent ../codenotch/Sources/Model/Percent.swift
+      - &palette ../codenotch/Sources/DesignSystem/Palette.swift
+      - &design ../codenotch/Sources/DesignSystem/Design.swift
+      - &glyph ../codenotch/Sources/Providers/ProviderGlyph.swift
+      - &outline ../codenotch/Sources/Providers/GlyphOutline.swift
+      - &band ../codenotch/Sources/Model/UsageBand.swift
+      - &arc ../codenotch/Sources/Features/UsageRingArc.swift
+      - &assets ../codenotch/Sources/Assets.xcassets
+      - &sharedProviderRing ../codenotch/Sources/Features/ProviderRing.swift
+      - &sharedBusyWave ../codenotch/Sources/Features/BusyWave.swift
+      - &sharedNotchMotion ../codenotch/Sources/Notch/NotchMotion.swift
+      - &sharedNotchLayout ../codenotch/Sources/Notch/NotchLayout.swift
+      - &sharedNotchEdge ../codenotch/Sources/Notch/NotchEdge.swift
+      - &sideNotchShape ../codenotch/Sources/Notch/SideNotchShape.swift
+      - ../codenotch/Sources/Notch/NotchSurface.swift
+      - &sharedTypography ../codenotch/Sources/DesignSystem/Typography.swift
+      - &sharedActivitySummary ../codenotch/Sources/Sessions/ActivitySummary.swift
+      - &sharedAgentSession ../codenotch/Sources/Sessions/AgentSession.swift
+      - &sharedAccentColor ../codenotch/Sources/Settings/AccentColor.swift
+      - &sharedBusyIndicatorStyle ../codenotch/Sources/Settings/BusyIndicatorStyle.swift
+      - &sharedColorTransitionStyle ../codenotch/Sources/Settings/ColorTransitionStyle.swift
+      - &sharedWeeklyRing ../codenotch/Sources/Settings/WeeklyRing.swift
+      - ../codenotch/Sources/Settings/NotchSurfaceStyle.swift
+      - ../codenotch/Sources/Settings/AppLanguage.swift
+      - ../codenotch/Sources/Features/UsageCardComponents.swift
+      - ../codenotch/Sources/Features/TooltipTail.swift
+      - ../codenotch/Sources/Model/ResetCopy.swift
+      - ../codenotch/Sources/Model/ElapsedCopy.swift
+      - ../codenotch/Sources/L10n.swift
+      - ../codenotch/Sources/Localizable.xcstrings
     dependencies:
       - target: CodeNotchLiveActivity
         embed: true

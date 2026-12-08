@@ -16,13 +16,13 @@ the app, on the Lock Screen and in the Dynamic Island.
 
 | Piece | What it does | Where to get it |
 | --- | --- | --- |
-| **Codenotch for Mac (this fork)** | Reads your providers and runs Phone Link | Build it from this repository: see [Build and test](testing.md) |
+| **Codenotch for Mac** | Reads your providers and runs Phone Link | Build it from the `codenotch` submodule for now: see [Codenotch and the Mac](codenotch.md) |
 | **CodeNotchLive for iPhone** | Shows the rings, the Live Activity and each provider's detail | [TestFlight](https://testflight.apple.com/join/CODENOTCHLIVE) (opening soon) |
 | **A relay** (optional) | Reaches your Mac when your phone is away from home | One Docker container: see [Run a relay](managed-relay.md) |
 
 ## Get started
 
-1. On the Mac, run the fork and open **Settings → Phone → Connect a Phone**.
+1. On the Mac, run Codenotch and open **Settings → Phone → Connect a Phone**.
 2. On the iPhone, open CodeNotchLive and scan the QR code or paste the pairing
    link. Allow local-network access. For a first test, keep both devices on
    the same network.

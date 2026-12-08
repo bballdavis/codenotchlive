@@ -4,7 +4,9 @@ title: Build and test
 
 ## Requirements
 
-- Xcode with the iOS Simulator runtime and the macOS SDK required by upstream Codenotch.
+- Xcode with the iOS Simulator runtime and the macOS SDK Codenotch requires.
+- A clone with its submodule: `git clone --recurse-submodules`. See
+  [Codenotch and the Mac](codenotch.md).
 - XcodeGen. Install it with `brew install xcodegen`.
 - The iPhone app targets iOS 17 or later. Pick an Island-equipped iPhone for
   compact and expanded presentation tests.
@@ -14,7 +16,7 @@ title: Build and test
 Run these commands from the repository root.
 
 ```sh
-make build
+make -C codenotch build        # the Mac app with Phone Link
 xcodegen generate --spec iOS/project.yml
 open iOS/CodeNotchLive.xcodeproj
 ```
@@ -23,11 +25,9 @@ Use the **CodeNotchLive** scheme to build the app and embedded widget extension.
 On a physical iPhone, choose your development team in Signing & Capabilities
 for both targets. A distributed build would be signed by its publisher.
 
-The Mac companion uses the upstream desktop bundle identity so it reads
-existing preferences and provider profiles. Quit any installed copy of
-Codenotch before launching the Mac fork from Xcode. Install a newer fork build
-when you want merged upstream updates. The testing build does not use the
-upstream release updater.
+The Mac build uses Codenotch's own bundle identity, so it reads your existing
+preferences and provider profiles. Quit any installed copy of Codenotch
+before launching it.
 
 ## Verification
 
@@ -35,8 +35,9 @@ The **CodeNotchLive** scheme includes the companion tests. On a simulator
 with an available iPhone, run `xcodebuild test -project
 iOS/CodeNotchLive.xcodeproj -scheme CodeNotchLive -destination
 'platform=iOS Simulator,name=iPhone 17 Pro'`, substituting an installed device
-name. The Mac’s `PhoneLinkTests` cover the server and crypto protocol.
-`make test-ci` runs the desktop test suite.
+name. The Mac’s `PhoneLinkTests`, in Codenotch, cover the server and crypto
+protocol: run `make -C codenotch test-ci`. The relay's tests run with
+`go test ./...` in `relay/managed`.
 
 Use demo data for the first visual pass, then repeat with a paired Mac.
 The generated Simulator target has its own Keychain entitlement. Hardware

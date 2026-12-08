@@ -1,0 +1,21 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+
+# Local settings: hostnames, addresses, tokens. Copy relay/.env.example and
+# keep the real values only on the machine that runs the relay.
+.env
+.env.*
+!.env.example
+
+# Written by Scripts/local-signing.sh from the keychain on each machine.
+Config/Signing.local.xcconfig
+
+# Local agent and tooling state.
+.claude/
+.code-review-graph/

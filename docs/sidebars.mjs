@@ -6,7 +6,7 @@ export default {
       type: 'category',
       label: 'Developers',
       collapsed: false,
-      items: ['architecture', 'testing', 'contributing', 'upstream'],
+      items: ['architecture', 'testing', 'contributing', 'codenotch'],
     },
     'roadmap',
   ],

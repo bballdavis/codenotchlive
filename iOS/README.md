@@ -14,5 +14,5 @@ The guide is maintained in the Docusaurus source under `docs/`.
 
 - [Architecture and Phone Link](../docs/codenotch-live/architecture.md)
 - [Build, pair, and test](../docs/codenotch-live/testing.md)
-- [Upstream sync](../docs/codenotch-live/upstream.md)
+- [Codenotch and the Mac](../docs/codenotch-live/codenotch.md)
 - [V1 and encrypted push roadmap](../docs/codenotch-live/roadmap.md)

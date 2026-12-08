@@ -1,4 +1,4 @@
-name: Companion CI
+name: CI
 
 on:
   pull_request:
@@ -40,14 +40,14 @@ jobs:
         working-directory: relay/managed
       - run: docker build relay/managed
 
-  apple:
+  ios:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - run: brew install xcodegen
-      - name: Test desktop
-        run: make test-ci
-      - name: Test iPhone companion
+      - name: Test the iPhone app
         run: |
           xcodegen generate --spec iOS/project.yml
           device_id=$(xcrun simctl list --json devices available | python3 -c '

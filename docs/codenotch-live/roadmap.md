@@ -11,7 +11,7 @@ title: Delivery plan
   last reading and expose stale state.
 - Validate the iPhone client against the v3 protocol, use simulator demos
   for fast iteration, and complete a physical-device pairing and Island pass.
-- Bring provider improvements in with reviewed upstream merges.
+- Take provider improvements by moving the `codenotch` submodule forward.
 
 The test release is ready for broader device testing when a freshly installed
 phone can pair, start the activity, select the right provider from the Island,
@@ -22,7 +22,7 @@ isolation, phone revocation, and hybrid TLS verification at the deployed edge. T
 background delivery as an observed result. A delayed refresh must leave a
 stale indicator and a way to reconnect by opening the app.
 
-Review the first upstream merge against the same device checklist. A Mac
+Review each Codenotch update against the same device checklist. A Mac
 release can change provider definitions, headline choices, or the pairing
 schema independently of the iPhone build.
 
