@@ -6,7 +6,7 @@ title: Upstream updates
 
 | Name | Purpose |
 | --- | --- |
-| `origin` | The CodeNotchLive fork. Its `main` is the product branch. |
+| `origin` | The CodeNotchLive fork. Work lands on `dev`; `main` holds releases. See [Contributing](contributing.md). |
 | `upstream` | `https://github.com/vinzdg/codenotch.git`, the original Codenotch repository. |
 | `upstream/sync/<revision>` | A temporary branch integrating one upstream revision into the current fork. |
 
@@ -23,15 +23,17 @@ Scripts/sync-upstream.sh prepare
 ```
 
 `check` fetches and compares the two remotes. `prepare` creates a separate
-worktree and a candidate merge from the remote fork’s `main`. It reports the
+worktree and a candidate merge from the remote fork’s `dev`. Set
+`SYNC_BASE=main` to compare against the release branch instead. It reports the
 directory to enter. If an upstream edit conflicts, resolve it there and
 finish the merge. The original working tree stays available for feature work.
 
 Review the upstream log and the fork delta, especially the snapshot fields
 and ring appearance. Run desktop, iOS, and docs checks before pushing the
-candidate and opening a PR into the fork’s `main`. Merge the PR with a merge
+candidate and opening a PR into the fork’s `dev`. Merge the PR with a merge
 commit so the imported upstream commits remain ancestors. The next check
-will then report the new upstream base. GitHub’s scheduled upstream check
+will then report the new upstream base, and the merge reaches `main` with the
+next release. GitHub’s scheduled upstream check
 writes the current status to its job summary; the preparation step is also
 available locally any time.
 

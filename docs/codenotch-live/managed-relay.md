@@ -31,24 +31,35 @@ dashboard request after the operator signs in.
 
 Run the relay on a host that can reach your Mac over the LAN and that your
 reverse proxy can reach. Enable **Allow phones on this network** in
-**Codenotch → Settings → Phone**. Build the container from `relay/managed`
-with a Compose file kept outside this repository, next to your own hostnames,
-addresses and Apple identifiers:
+**Codenotch → Settings → Phone**. The repository's
+[`relay/compose.yaml`](https://github.com/bballdavis/codenotchlive/blob/main/relay/compose.yaml)
+runs the published image and reads your values from a `.env` file beside it,
+so your hostnames and addresses never enter the repository:
+
+```sh
+mkdir codenotchlive-relay && cd codenotchlive-relay
+curl -fsSLO https://raw.githubusercontent.com/bballdavis/codenotchlive/main/relay/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/bballdavis/codenotchlive/main/relay/.env.example
+$EDITOR .env
+docker compose up -d
+```
+
+The file it runs:
 
 ```yaml
 services:
   relay:
-    build:
-      context: <path to this repository>/relay/managed
+    image: ghcr.io/bballdavis/codenotchlive-relay:latest
     ports:
       - "127.0.0.1:8794:8080" # device API
       - "127.0.0.1:8795:8081" # dashboard
     environment:
-      RELAY_DEVICE_ORIGIN: https://rings.example.net
-      RELAY_ADMIN_ORIGIN: http://127.0.0.1:8795
-      RELAY_MAC_NETWORKS: 192.168.1.50/32
-      RELAY_APP_ATTEST_APP_ID: <Apple App ID prefix>.<bundle identifier>
-      RELAY_APP_ATTEST_MIN_BUILD: "1"
+      RELAY_DEVICE_ORIGIN: ${RELAY_DEVICE_ORIGIN}      # https://rings.example.net
+      RELAY_ADMIN_ORIGIN: ${RELAY_ADMIN_ORIGIN}        # http://127.0.0.1:8795
+      RELAY_ADMIN_TOKEN: ${RELAY_ADMIN_TOKEN}          # only behind a sign-in proxy
+      RELAY_MAC_NETWORKS: ${RELAY_MAC_NETWORKS}        # 192.168.1.50/32
+      RELAY_APP_ATTEST_APP_ID: ${RELAY_APP_ATTEST_APP_ID}
+      RELAY_APP_ATTEST_MIN_BUILD: ${RELAY_APP_ATTEST_MIN_BUILD}
     volumes:
       - state:/state
     read_only: true
@@ -60,6 +71,9 @@ volumes:
   state:
 ```
 
+To build the image from a checkout instead, replace `image:` with
+`build: ./managed` and run Compose from `relay/`.
+
 Set `RELAY_DEVICE_ORIGIN` to the public HTTPS hostname used in invitations.
 Set `RELAY_MAC_NETWORKS` to the Mac's private IPv4 address with `/32`. For
 multiple Macs, enter a comma-separated list of private CIDRs. Reserve the
@@ -69,8 +83,9 @@ With this file, the dashboard opens at `http://127.0.0.1:8795/` on the relay
 host. From another computer, forward the port over SSH with
 `ssh -L 8795:127.0.0.1:8795 <relay-host>` and open the same address.
 
-Use the exact App ID prefix from the app's Apple Developer identifier and the
-bundle identifier from the signed build. `RELAY_APP_ATTEST_MIN_BUILD` is the
+`RELAY_APP_ATTEST_APP_ID` defaults to the TestFlight and App Store build,
+`Z8F9MLDQGX.com.bballdavis.codenotchlive`. If you sign and ship your own build,
+use its exact App ID prefix and bundle identifier instead. `RELAY_APP_ATTEST_MIN_BUILD` is the
 oldest signed bundle build number the relay accepts. Raise it to retire
 older builds. Newer builds keep enrolling without a relay change. Set
 `RELAY_APP_ATTEST_ALLOW_DEVELOPMENT=1` to also accept development builds that a

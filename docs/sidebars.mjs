@@ -1,11 +1,13 @@
 export default {
   guide: [
     'index',
-    'architecture',
-    'relay',
     'managed-relay',
-    'testing',
-    'upstream',
+    {
+      type: 'category',
+      label: 'Developers',
+      collapsed: false,
+      items: ['architecture', 'testing', 'contributing', 'upstream'],
+    },
     'roadmap',
   ],
 };

@@ -1,0 +1,76 @@
+/* CodeNotchLive: a black notch over the spectrum, as in the app icon. */
+:root {
+  --cnl-spectrum: linear-gradient(90deg, #8b6cff 0%, #3ec6ff 22%, #4ed98a 44%,
+    #ffd84d 64%, #ff8f4d 82%, #ff5c9a 100%);
+  --ifm-color-primary: #0a7fd6;
+  --ifm-color-primary-dark: #0972c1;
+  --ifm-color-primary-darker: #086cb6;
+  --ifm-color-primary-darkest: #065996;
+  --ifm-color-primary-light: #0b8ceb;
+  --ifm-color-primary-lighter: #1293f2;
+  --ifm-color-primary-lightest: #36a3f4;
+  --ifm-font-family-base: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --ifm-heading-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --ifm-code-font-size: 92%;
+}
+
+[data-theme='dark'] {
+  --ifm-background-color: #050506;
+  --ifm-background-surface-color: #0d0d10;
+  --ifm-navbar-background-color: rgba(5, 5, 6, 0.86);
+  --ifm-footer-background-color: #000;
+  --ifm-color-primary: #5ec8ff;
+  --ifm-color-primary-dark: #3ebcff;
+  --ifm-color-primary-darker: #2eb6ff;
+  --ifm-color-primary-darkest: #00a3fa;
+  --ifm-color-primary-light: #7ed4ff;
+  --ifm-color-primary-lighter: #8edaff;
+  --ifm-color-primary-lightest: #bde9ff;
+  --docusaurus-highlighted-code-line-bg: rgba(94, 200, 255, 0.12);
+}
+
+/* A spectrum hairline under the navbar, like light escaping the notch. */
+.navbar {
+  backdrop-filter: blur(12px);
+  border-bottom: 0;
+  box-shadow: none;
+}
+.navbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--cnl-spectrum);
+  opacity: 0.85;
+}
+.navbar__logo img {
+  border-radius: 7px;
+}
+.navbar__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.markdown h1:first-child {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background: var(--cnl-spectrum);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.markdown h2 {
+  letter-spacing: -0.02em;
+}
+
+.footer--dark {
+  border-top: 2px solid transparent;
+  border-image: var(--cnl-spectrum) 1;
+}
+
+/* Screenshots in the guide sit on black, rounded like the phone. */
+.markdown img {
+  border-radius: 14px;
+}

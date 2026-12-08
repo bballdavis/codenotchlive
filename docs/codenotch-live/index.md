@@ -1,37 +1,60 @@
 ---
 slug: /
 title: CodeNotchLive
+description: Your Mac's Codenotch usage rings on your iPhone, on the Lock Screen and in the Dynamic Island.
 ---
 
-CodeNotchLive puts your Mac’s Codenotch usage rings on iPhone. The Mac runs
-Codenotch’s provider integrations and its built-in Phone Link server. Pair the
-iPhone once to see those readings in the app, on the Lock Screen and in the
-Dynamic Island.
+CodeNotchLive puts your Mac's [Codenotch](https://github.com/vinzdg/codenotch)
+usage rings on your iPhone. The Mac keeps doing the work: it reads Claude
+Code, Codex, Cursor, Antigravity and the other providers Codenotch knows, and
+serves those readings over its built-in Phone Link. The iPhone shows them in
+the app, on the Lock Screen and in the Dynamic Island.
+
+![CodeNotchLive on iPhone: the ring dashboard, the Lock Screen card and the Dynamic Island](/img/readme/banner.png)
+
+## What you need
+
+| Piece | What it does | Where to get it |
+| --- | --- | --- |
+| **Codenotch for Mac (this fork)** | Reads your providers and runs Phone Link | Build it from this repository: see [Build and test](testing.md) |
+| **CodeNotchLive for iPhone** | Shows the rings, the Live Activity and each provider's detail | [TestFlight](https://testflight.apple.com/join/CODENOTCHLIVE) (opening soon) |
+| **A relay** (optional) | Reaches your Mac when your phone is away from home | One Docker container: see [Run a relay](managed-relay.md) |
 
 ## Get started
 
-1. On Mac, run the fork and open **Settings → Phone → Connect a Phone**.
-2. On iPhone, open CodeNotchLive and scan the QR code or paste the pairing link.
-   Allow local-network access. Both devices need a route to the Mac’s private
-   address. For an initial test, put both on the same network.
-3. Tap a ring to see that provider’s windows and reset times.
-4. Tap **Start Live Activity**. Tap its compact ring to open the large summary
-   in the app, or touch and hold it to open the system’s expanded Island.
+1. On the Mac, run the fork and open **Settings → Phone → Connect a Phone**.
+2. On the iPhone, open CodeNotchLive and scan the QR code or paste the pairing
+   link. Allow local-network access. For a first test, keep both devices on
+   the same network.
+3. Tap a ring to see that provider's windows, reset times, pace and what used
+   it.
+4. Tap **Start Live Activity**. Tap the compact ring to open the large summary
+   in the app, or touch and hold it to open the expanded Island.
 
-To pair the phone to your own dashboard first and reach your Mac away from
-home, use the [Managed relay](managed-relay.md).
+Not ready to pair? **Try demo rings** shows the whole interface with sample
+readings.
 
-Use **Try demo rings** to exercise the interface before connecting to a Mac.
-See [Build and test](testing.md) for Xcode and device steps.
+## Away from home
 
-V1 is self-hosted. The Mac can be reached away from home through a private VPN
-with a route to its LAN address. The iPhone refreshes when CodeNotchLive is
-active and when iOS grants background time. A reset countdown can continue
-locally while an old usage reading is marked stale.
+On your home network the phone talks to the Mac directly. To keep the rings
+current anywhere, run the [relay](managed-relay.md): a small container on a
+host that can reach your Mac, behind your own HTTPS hostname. The phone pairs
+with the relay's dashboard, then picks one of the Macs linked there. With
+push turned on, the relay keeps the Live Activity current while the phone is
+locked.
 
-## Build these docs
+A private VPN with a route to the Mac's LAN address works too, with nothing
+extra to run.
 
-Run `npm ci --prefix docs` followed by `npm run build --prefix docs` from the
-repository root. The generated site is in `docs/build`. Use
-`npm start --prefix docs` for the local preview. Set `DOCS_URL` and
-`DOCS_BASE_URL` for a different host or repository path.
+## How fresh are the readings?
+
+With the app open, the phone shows a change within about a second of the Mac.
+In the background it refreshes when iOS allows, or every minute or so through a
+relay with push. A reset countdown keeps running on the phone, and a reading
+past its freshness window is marked stale until the next one arrives.
+
+## Privacy
+
+Readings travel from your Mac to your phone, directly or through a relay you
+run. Pairing uses per-device keys; relay pushes are sealed so Apple sees only
+that a push was delivered. Nothing is sent to the app's publisher.
