@@ -64,12 +64,17 @@ final class UsageModel {
     /// Activities whose push token the relay accepted since launch, as "id:token".
     private var registered: Set<String> = []
     private var activityTasks: [String: [Task<Void, Never>]] = [:]
+    /// A Live Activity has been on since launch. Once it's gone it was
+    /// ended — here, on the Lock Screen or by iOS — and going live
+    /// automatically waits for the app's next launch.
+    private var liveSinceLaunch = false
 
     init() {
         if let connection {
             snapshot = cache.read(deviceID: connection.cacheID)
             liveID = Activity<RingActivity>.activities.first?.id
         }
+        liveSinceLaunch = !Activity<RingActivity>.activities.isEmpty
         Activity<RingActivity>.activities.forEach(watch)
     }
 
@@ -192,8 +197,10 @@ final class UsageModel {
     /// seconds as before.
     func followWhileActive() async {
         var failures = 0
+        var wentLive = false
         while !Task.isCancelled {
             await refresh()
+            if !wentLive { wentLive = await goLiveAutomatically() }
             let refreshed = ContinuousClock.now
             var outcome = Follow.followed
             var started = ContinuousClock.now - Self.followGap
@@ -371,9 +378,35 @@ final class UsageModel {
 
     func toggleLiveActivity() async {
         if !Activity<RingActivity>.activities.isEmpty {
-            await end()
+            await end(byChoice: true)
             return
         }
+        await goLive()
+    }
+
+    /// Goes live now unless something is live already: as going live
+    /// automatically is turned on, which asks for it whatever came before.
+    func goLiveIfNot() async {
+        guard Activity<RingActivity>.activities.isEmpty else { return }
+        await goLive()
+    }
+
+    /// Goes live as the app opens, where settings ask for it, unless an
+    /// activity has been on since launch: then it's either on still or was
+    /// ended, and stays as it is. Says whether that's settled for this
+    /// opening — false only while there's no reading yet to go live with.
+    private func goLiveAutomatically() async -> Bool {
+        guard GoLiveAutomatically.stored, !liveSinceLaunch, connection != nil, !isDemo else { return true }
+        guard Activity<RingActivity>.activities.isEmpty else {
+            liveSinceLaunch = true
+            return true
+        }
+        guard canStart else { return false }
+        await goLive()
+        return true
+    }
+
+    private func goLive() async {
         guard let snapshot, canStart else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             message = "Enable Live Activities for CodeNotchLive in Settings."
@@ -393,6 +426,7 @@ final class UsageModel {
                 activity = try Activity.request(attributes: RingActivity(), content: initial)
             }
             liveID = activity.id
+            liveSinceLaunch = true
             ActivityStarts.record(activity.id)
             watch(activity)
             if let token = activity.pushToken { await register(activity, token: token) }
@@ -402,12 +436,17 @@ final class UsageModel {
         }
     }
 
-    private func end() async {
+    /// Ends every activity. Not `byChoice` where the app ends it to start
+    /// afresh — a new pairing, another Mac, disconnecting — so an activity
+    /// that was on comes back at the next opening; one already ended stays so.
+    private func end(byChoice: Bool = false) async {
+        let wasLive = !Activity<RingActivity>.activities.isEmpty
         await unregisterActivity()
         for activity in Activity<RingActivity>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
         liveID = nil
+        if !byChoice, wasLive { liveSinceLaunch = false }
     }
 
     /// Shows the error's message, with the full report behind it. A held
@@ -516,6 +555,14 @@ final class UsageModel {
         request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
+}
+
+/// The app goes live as it opens, until the Live Activity is ended; then it
+/// waits for the app's next launch. Off at first.
+enum GoLiveAutomatically {
+    static let storageKey = "goLiveAutomatically"
+
+    static var stored: Bool { UserDefaults.standard.bool(forKey: storageKey) }
 }
 
 /// When each Live Activity started. ActivityKit doesn't say, and the relay

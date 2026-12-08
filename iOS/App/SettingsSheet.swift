@@ -11,6 +11,7 @@ struct SettingsSheet: View {
     /// The provider pinned to the island's left; empty for the fullest ring.
     @Binding var islandProvider: String
     @AppStorage(LiveBackground.storageKey) private var liveBackground = LiveBackground.backdrop
+    @AppStorage(GoLiveAutomatically.storageKey) private var goLiveAutomatically = false
     /// Closes settings and opens pairing.
     let pair: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -221,6 +222,7 @@ struct SettingsSheet: View {
             }
 
             liveButton
+            automaticToggle
 
             VStack(alignment: .leading, spacing: 10) {
                 SettingsSubheading("Dynamic Island")
@@ -268,6 +270,24 @@ struct SettingsSheet: View {
         .buttonStyle(PanelButtonStyle(prominent: model.liveID == nil, ending: model.liveID != nil))
         .disabled(!model.canStart && model.liveID == nil)
         .accessibilityLabel(model.liveID == nil ? "Start Live Activity" : "End Live Activity")
+    }
+
+    /// Going live as the app opens, until the activity is ended. Turning it
+    /// on goes live now too; turning it off leaves a running activity be.
+    private var automaticToggle: some View {
+        Toggle(isOn: $goLiveAutomatically) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Go live automatically")
+                Text("When the app opens. After you end it, it stays off until the app is next launched.")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .font(.subheadline)
+        .tint(Palette.ample)
+        .onChange(of: goLiveAutomatically) {
+            if goLiveAutomatically { Task { await model.goLiveIfNot() } }
+        }
     }
 
     /// Which ring leads the island: the fullest, whichever that is, or one
