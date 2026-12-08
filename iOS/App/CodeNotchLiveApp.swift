@@ -41,6 +41,7 @@ final class UsageModel {
     private(set) var isDemo = false
     /// When the demo rings started: they climb from there, as a Mac's would.
     private var demoStarted = Date.now
+    private var demoTicker: Task<Void, Never>?
     private(set) var liveID: String?
     private(set) var isBusy = false
     var selectedID: String?
@@ -231,14 +232,7 @@ final class UsageModel {
     /// Waits for the Mac's next reading and shows it. Runs beside `refresh`,
     /// so a pull to refresh is never held up by a wait in progress.
     func follow() async -> Follow {
-        // The demo has no Mac to wait on: it moves on its own every few
-        // seconds, so the dashboard and Live Activity change while you look.
-        if isDemo {
-            do { try await Task.sleep(for: .seconds(1)) } catch { return .followed }
-            if isDemo { await show(demoReading()) }
-            return .followed
-        }
-        guard let current = connection else { return .unsupported }
+        guard !isDemo, let current = connection else { return .unsupported }
         // Nothing to wait from yet — just paired, or switched Macs: refresh
         // again shortly rather than at the polling pace.
         guard let shown = snapshot else { return .failed }
@@ -370,6 +364,17 @@ final class UsageModel {
         refreshFailed = false
         selectedID = "claude"
         await show(demoReading())
+        // The demo has no Mac to wait on: it moves on its own every few
+        // seconds, so the dashboard and a Live Activity change as you look.
+        // It stops once a pairing or a disconnect ends the demo.
+        demoTicker?.cancel()
+        demoTicker = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                guard let self, self.isDemo else { return }
+                await self.show(self.demoReading())
+            }
+        }
     }
 
     private func demoReading() -> UsageSnapshot {
