@@ -1,0 +1,4 @@
+[submodule "codenotch"]
+	path = codenotch
+	url = https://github.com/bballdavis/codenotch.git
+	branch = feature/phone-link-companion-detail
