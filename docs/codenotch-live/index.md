@@ -10,7 +10,7 @@ Code, Codex, Cursor, Antigravity and the other providers Codenotch knows, and
 serves those readings over its built-in Phone Link. The iPhone shows them in
 the app, on the Lock Screen and in the Dynamic Island.
 
-![CodeNotchLive on iPhone: the ring dashboard, the Lock Screen card and the Dynamic Island](/img/readme/banner.png)
+![CodeNotchLive on iPhone: the ring dashboard, the Lock Screen card and the Dynamic Island](/img/readme/banner.webp)
 
 ## What you need
 
