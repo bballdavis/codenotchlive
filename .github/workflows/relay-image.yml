@@ -43,7 +43,7 @@ jobs:
             type=sha
           labels: |
             org.opencontainers.image.title=CodeNotchLive relay
-            org.opencontainers.image.description=Reach your Mac's Codenotch usage rings from your iPhone, anywhere.
+            org.opencontainers.image.description=Reach your computer's Codenotch usage rings from your iPhone, anywhere.
       - uses: docker/build-push-action@v7
         with:
           context: relay/managed

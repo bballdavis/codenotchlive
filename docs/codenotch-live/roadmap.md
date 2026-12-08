@@ -4,7 +4,7 @@ title: Delivery plan
 
 ## V1 self-hosted companion
 
-- Keep the provider pipeline, pairing server, and preferences on the Mac.
+- Keep the provider pipeline, pairing server, and preferences on the computer.
 - Share the existing ring components and data contract across the app and
   extension.
 - Use foreground refresh and best-effort background refresh. Keep a local
@@ -15,14 +15,14 @@ title: Delivery plan
 
 The test release is ready for broader device testing when a freshly installed
 phone can pair, start the activity, select the right provider from the Island,
-and recover after the Mac goes offline. Run the scenario once on a local
+and recover after the computer goes offline. Run the scenario once on a local
 network and once through the managed relay from a cellular connection. The
 managed relay release gate includes TestFlight app attestation, dashboard
 isolation, phone revocation, and hybrid TLS verification at the deployed edge. Treat iOS
 background delivery as an observed result. A delayed refresh must leave a
 stale indicator and a way to reconnect by opening the app.
 
-Review each Codenotch update against the same device checklist. A Mac
+Review each Codenotch update against the same device checklist. A Codenotch
 release can change provider definitions, headline choices, or the pairing
 schema independently of the iPhone build.
 
@@ -41,6 +41,6 @@ Next:
 
 - Restart the activity with a push-to-start token (iOS 17.2 and later) after
   iOS ends it. Never restart one the person dismissed.
-- Have the Mac seal the payload with a key the relay never holds, so the
+- Have the computer seal the payload with a key the relay never holds, so the
   relay forwards ciphertext as well. Today the relay is a trusted Phone Link
   client and reads the snapshot anyway.

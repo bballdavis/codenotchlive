@@ -142,6 +142,11 @@ code { font: 13px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text
 
 .notch-text { min-width: 0; }
 .notch h1 { font-size: 16px; font-weight: 650; white-space: nowrap; }
+/* Codenotch's squared wordmark face, with the spectrum on "live". */
+@font-face { font-family: "Orbitron"; src: url("orbitron.ttf") format("truetype"); font-weight: 400 900; font-display: swap; }
+.wordmark { font-family: "Orbitron", -apple-system, system-ui, sans-serif; font-weight: 800; letter-spacing: .01em; }
+.wordmark .live { background: linear-gradient(90deg, #8b6cff, #3ec6ff 25%, #4ed98a 48%, #ffd84d 68%, #ff8f4d 84%, #ff5c9a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wordmark .role { font-weight: 500; color: var(--muted); }
 .counts { display: flex; align-items: center; gap: 14px; margin-top: 3px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .count { display: inline-flex; align-items: center; gap: 5px; }
 .count .icon { width: 15px; height: 15px; stroke-width: 2; color: var(--muted); }
