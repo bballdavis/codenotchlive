@@ -31,9 +31,15 @@ export default {
   themeConfig: {
     image: 'img/social-card.png',
     navbar: {
-      title: 'CodeNotchLive',
       logo: { alt: 'CodeNotchLive', src: 'img/icon.png' },
       items: [
+        // Codenotch's lowercase wordmark, with the spectrum on "live".
+        {
+          type: 'html',
+          position: 'left',
+          className: 'cnl-wordmark-item',
+          value: '<a class="cnl-wordmark" href="/codenotchlive/" aria-label="CodeNotchLive home">codenotch<span>live</span></a>',
+        },
         { type: 'docSidebar', sidebarId: 'guide', position: 'left', label: 'Guide' },
         { to: '/managed-relay/', position: 'left', label: 'Relay' },
         { to: '/contributing/', position: 'left', label: 'Contribute' },

@@ -269,8 +269,15 @@ struct UsageDashboard: View {
                     refreshButton
                 }
             } else {
-                panelHeading("laptopcomputer.and.iphone", title: Text("Pair CodeNotchLive"),
-                             detail: Text("Scan a code from your relay dashboard or Codenotch on your Mac."))
+                VStack(spacing: 10) {
+                    Wordmark(size: 30)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Scan a code from your relay dashboard or Codenotch on your Mac.")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 10) {
                     Button {
                         showingPairing = true
@@ -302,7 +309,7 @@ struct UsageDashboard: View {
                 .padding(.bottom, 6)
                 .accessibilityHidden(true)
             title
-                .font(.title3.weight(.bold))
+                .font(Brand.display(.title3, size: 18))
                 .accessibilityAddTraits(.isHeader)
             if let detail {
                 detail
@@ -831,7 +838,7 @@ private struct PairingSheet: View {
                             .padding(.bottom, 4)
                             .accessibilityHidden(true)
                         Text("Scan a pairing code")
-                            .font(.title3.weight(.bold))
+                            .font(Brand.display(.title3, size: 18))
                             .accessibilityAddTraits(.isHeader)
                         Text("For remote access, choose Add phone in your relay dashboard. For a direct connection, use Connect a Phone in Codenotch.")
                             .font(.subheadline)

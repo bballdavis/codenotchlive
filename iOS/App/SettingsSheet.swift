@@ -413,10 +413,14 @@ struct SettingsSheet: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "—"
         let build = info?["CFBundleVersion"] as? String ?? "—"
-        return Text("CodeNotchLive \(version) (\(build))")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.white.opacity(0.7))
-            .padding(.top, 4)
+        return VStack(spacing: 4) {
+            Wordmark(size: 15, style: .footnote)
+            Text(verbatim: "\(version) (\(build))")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .accessibilityElement(children: .combine)
+        .padding(.top, 4)
     }
 }
 
@@ -437,7 +441,7 @@ struct SheetHeader: View {
     var body: some View {
         HStack(alignment: .center) {
             Text(title)
-                .font(.largeTitle.weight(.bold))
+                .font(Brand.display(.largeTitle, size: 28))
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
@@ -476,9 +480,10 @@ struct SettingsPanel<Content: View>: View {
                 Image(systemName: symbol)
                     .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
+                    .font(.headline)
                 Text(title)
+                    .font(Brand.display(.headline, size: 16))
             }
-            .font(.headline)
             .accessibilityAddTraits(.isHeader)
             content
             if let footer {

@@ -1,8 +1,11 @@
 ---
 slug: /
 title: CodeNotchLive
+hide_title: true
 description: Your Mac's Codenotch usage rings on your iPhone, on the Lock Screen and in the Dynamic Island.
 ---
+
+<h1 className="cnl-hero" aria-label="CodeNotchLive">codenotch<span className="cnl-live">live</span></h1>
 
 CodeNotchLive puts your Mac's [Codenotch](https://github.com/vinzdg/codenotch)
 usage rings on your iPhone. The Mac keeps doing the work: it reads Claude
@@ -17,7 +20,7 @@ the app, on the Lock Screen and in the Dynamic Island.
 | Piece | What it does | Where to get it |
 | --- | --- | --- |
 | **Codenotch for Mac** | Reads your providers and runs Phone Link | Build it from the `codenotch` submodule for now: see [Codenotch and the Mac](codenotch.md) |
-| **CodeNotchLive for iPhone** | Shows the rings, the Live Activity and each provider's detail | [TestFlight](https://testflight.apple.com/join/CODENOTCHLIVE) (opening soon) |
+| **CodeNotchLive for iPhone** | Shows the rings, the Live Activity and each provider's detail | [TestFlight](https://testflight.apple.com/join/JcvzQpMr) (opening soon) |
 | **A relay** (optional) | Reaches your Mac when your phone is away from home | One Docker container: see [Run a relay](managed-relay.md) |
 
 ## Get started

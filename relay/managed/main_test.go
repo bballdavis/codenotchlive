@@ -58,6 +58,7 @@ func TestRelayPairingAccessAndRevocation(t *testing.T) {
 		t.Fatalf("dashboard Referrer-Policy is %q, wanted same-origin", policy)
 	}
 	send(admin, httptest.NewRequest("GET", app.AdminOrigin+"/web/dashboard.js", nil), 200)
+	send(admin, httptest.NewRequest("GET", app.AdminOrigin+"/web/orbitron.ttf", nil), 200)
 	send(admin, adminPost("/admin/invite", "https://other.invalid", nil), 403)
 	result := send(admin, adminPost("/admin/invite", app.AdminOrigin, nil), 200)
 	link := regexp.MustCompile(`id="invite" readonly value="([^"]+)"`).FindStringSubmatch(result.Body.String())
