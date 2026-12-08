@@ -27,8 +27,8 @@ git submodule update --init
 ## Which Codenotch the Mac runs
 
 The iPhone app reads Phone Link fields that are newer than the latest
-Codenotch release: per-provider detail, pace, ring settings and the wait call
-the relay uses to deliver changes within a second. Until upstream Codenotch
+Codenotch release: per-provider detail, pace, ring settings, and the
+snapshot revision the relay watches to deliver changes within a second. Until upstream Codenotch
 ships them, the submodule points at
 [bballdavis/codenotch](https://github.com/bballdavis/codenotch), a fork that
 carries only those Phone Link changes, and the Mac runs a build of it:
