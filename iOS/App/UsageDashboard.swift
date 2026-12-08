@@ -114,22 +114,7 @@ struct UsageDashboard: View {
                 }
                 .defaultScrollAnchor(atTop ? .top : .bottom)
                 .scrollIndicators(.hidden)
-                // A long card runs on toward the dock: soften the edge it
-                // disappears at rather than cutting it off square. The card's
-                // own padding there is as deep, so its end scrolls clear.
-                .mask {
-                    VStack(spacing: 0) {
-                        if !atTop {
-                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 16)
-                        }
-                        Rectangle()
-                        if atTop {
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 16)
-                        }
-                    }
-                }
+                .softScrollEdges(notchAtTop: atTop)
                 // The mark hangs just above the card, where the content
                 // comes down to show it.
                 .markRefreshable(markCentre: -23) { await model.refresh(refreshProviders: true) }
@@ -644,6 +629,69 @@ enum ReadingStatus: Equatable {
         case .fresh: String(localized: "Updated \(ago)")
         case .stale: String(localized: "Last reading \(ago)")
         case .offline: String(localized: "Offline · last reading \(ago)")
+        }
+    }
+}
+
+private extension View {
+    func softScrollEdges(notchAtTop: Bool) -> some View {
+        modifier(SoftScrollEdges(notchAtTop: notchAtTop))
+    }
+}
+
+/// Softens the cards' scroll view at both ends rather than cutting a card off
+/// square. Toward the dock the edge always fades, and the card's own padding
+/// there is as deep, so its end scrolls clear. At the notch the fade comes in
+/// only as a card runs on under it: at rest the tail meets the notch whole.
+private struct SoftScrollEdges: ViewModifier {
+    let notchAtTop: Bool
+    /// How far the card has run on under the notch, up to the fade's depth.
+    @State private var underNotch: CGFloat = 0
+
+    static let farDepth: CGFloat = 16
+    static let notchDepth: CGFloat = 32
+
+    func body(content: Content) -> some View {
+        tracking(content).mask {
+            VStack(spacing: 0) {
+                if notchAtTop { notchFade } else { farFade }
+                Rectangle()
+                if notchAtTop { farFade } else { notchFade }
+            }
+        }
+    }
+
+    private var farFade: some View {
+        LinearGradient(colors: [.black, .clear], startPoint: notchAtTop ? .top : .bottom,
+                       endPoint: notchAtTop ? .bottom : .top)
+            .frame(height: Self.farDepth)
+    }
+
+    /// Eased, so the card dissolves into the notch without a line where the
+    /// fade begins.
+    private var notchFade: some View {
+        let strength = underNotch / Self.notchDepth
+        let stops = [(0, 0.0), (0.35, 0.55), (0.7, 0.9), (1, 1.0)].map { location, opacity in
+            Gradient.Stop(color: .black.opacity(1 - strength * (1 - opacity)), location: location)
+        }
+        return LinearGradient(stops: stops, startPoint: notchAtTop ? .top : .bottom,
+                              endPoint: notchAtTop ? .bottom : .top)
+            .frame(height: Self.notchDepth)
+    }
+
+    @ViewBuilder private func tracking(_ content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                let under = notchAtTop
+                    ? geometry.contentOffset.y + geometry.contentInsets.top
+                    : geometry.contentSize.height + geometry.contentInsets.bottom
+                        - geometry.containerSize.height - geometry.contentOffset.y
+                return min(max(under, 0), Self.notchDepth)
+            } action: { _, under in
+                underNotch = under
+            }
+        } else {
+            content
         }
     }
 }
