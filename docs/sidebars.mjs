@@ -1,6 +1,7 @@
 export default {
   guide: [
     'index',
+    'tour',
     'managed-relay',
     {
       type: 'category',
