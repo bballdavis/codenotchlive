@@ -651,7 +651,7 @@ func (a *App) adminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { a.show(w, Page{}, 200) })
 	assets := http.FileServer(http.FS(web))
-	for _, file := range []string{"/web/styles.css", "/web/dashboard.js"} {
+	for _, file := range []string{"/web/styles.css", "/web/dashboard.js", "/web/orbitron.ttf"} {
 		mux.Handle("GET "+file, assets)
 	}
 	mux.HandleFunc("GET /admin/revision", func(w http.ResponseWriter, r *http.Request) {
@@ -681,7 +681,7 @@ func (a *App) adminHandler() http.Handler {
 		// Origin check above would reject. same-origin keeps it and leaks nothing cross-site.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src data:; font-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		safe.ServeHTTP(w, r)
 	})
 }

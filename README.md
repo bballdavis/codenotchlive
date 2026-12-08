@@ -150,3 +150,5 @@ Pull requests go into **`dev`**; `main` only moves on a release. Mac and provide
 ## 🙏 Credits
 
 CodeNotchLive is built on [**Codenotch**](https://github.com/vinzdg/codenotch) by Vinz, the macOS app that pins your AI usage limits to the notch. Every provider integration and Phone Link itself are Codenotch's; this repository adds the iPhone app and the relay, and shares Codenotch's ring drawing through the [`codenotch`](codenotch) submodule. MIT licensed, like Codenotch.
+
+The wordmark and headings are set in [Orbitron](https://github.com/theleagueof/orbitron), the open face nearest Codenotch's own wordmark, under the SIL Open Font License ([`fonts/OFL.txt`](fonts/OFL.txt)); the app, relay dashboard and docs each carry a copy.

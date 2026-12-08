@@ -1,8 +1,11 @@
 ---
 slug: /
 title: CodeNotchLive
+hide_title: true
 description: Your Mac's Codenotch usage rings on your iPhone, on the Lock Screen and in the Dynamic Island.
 ---
+
+<h1 className="cnl-hero" aria-label="CodeNotchLive">codenotch<span className="cnl-live">live</span></h1>
 
 CodeNotchLive puts your Mac's [Codenotch](https://github.com/vinzdg/codenotch)
 usage rings on your iPhone. The Mac keeps doing the work: it reads Claude

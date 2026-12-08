@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleDisplayName</key>
     <string>CodeNotchLive</string>
+    <key>UIAppFonts</key>
+    <array><string>Orbitron.ttf</string></array>
     <key>UILaunchScreen</key>
     <dict/>
     <key>CFBundleURLTypes</key>
