@@ -94,7 +94,11 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             build-for-testing
+      # A cold simulator takes about six minutes to boot on a hosted runner,
+      # against under a minute of tests. Pull requests into dev stop at the
+      # build above; release pull requests into main, and manual runs, test.
       - name: Test the iPhone app
+        if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch'
         run: |
           device_id=$(xcrun simctl list --json devices available | python3 -c '
           import json, sys
