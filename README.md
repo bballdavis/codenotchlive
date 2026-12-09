@@ -21,6 +21,7 @@
 
 <p align="center">
   <a href="https://bballdavis.github.io/codenotchlive/">Get started</a> ·
+  <a href="https://bballdavis.github.io/codenotchlive/tour/">Visual tour</a> ·
   <a href="https://bballdavis.github.io/codenotchlive/managed-relay/">Run a relay</a> ·
   <a href="https://bballdavis.github.io/codenotchlive/architecture/">Architecture</a> ·
   <a href="https://bballdavis.github.io/codenotchlive/testing/">Build and test</a> ·
@@ -54,6 +55,8 @@
     </td>
   </tr>
 </table>
+
+<p align="center"><b><a href="https://bballdavis.github.io/codenotchlive/tour/">See every screen and setting in the visual tour →</a></b></p>
 
 ## Get the app
 
