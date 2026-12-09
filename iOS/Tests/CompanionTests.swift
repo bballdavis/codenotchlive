@@ -419,6 +419,19 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(Layout.cardWidth(stripWidth: phone.width, columns: 1), 370)
         XCTAssertEqual(Layout.cardCentre(column: 0, columns: 1, width: 370), 0)
 
+        // The closed Duo keeps its camera and status bar down the right edge:
+        // the card stops at that inset instead of running under it, and
+        // still hangs from the selected ring by its tail.
+        let closed = Layout.cardStrip(screenWidth: 466, docksBeside: false, leadingInset: 0, trailingInset: 76)
+        XCTAssertEqual(closed.minX, 16)
+        XCTAssertEqual(closed.minX + closed.width, 466 - 76)
+        let closedRow = Layout.cardRow(strip: closed, screenWidth: 466, columns: 1, selectedColumn: 0,
+                                       ringOffset: -75, direction: .down)
+        XCTAssertGreaterThanOrEqual(closedRow.minX, closed.minX)
+        XCTAssertLessThanOrEqual(closedRow.minX + closedRow.cardWidth, 466 - 76)
+        XCTAssertEqual(closedRow.minX + closedRow.cardWidth / 2 + (closedRow.tailOffset ?? .nan), 466 / 2 - 75,
+                       accuracy: 0.001)
+
         // An iPad on its side takes three; one in portrait two, dock below.
         let wide = Layout.cardStrip(screenWidth: 1194, docksBeside: true, leadingInset: 0, trailingInset: 0)
         XCTAssertEqual(Layout.columns(stripWidth: wide.width, count: 5), 3)
