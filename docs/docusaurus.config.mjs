@@ -41,6 +41,7 @@ export default {
           value: '<a class="cnl-wordmark" href="/codenotchlive/" aria-label="CodeNotchLive home">codenotch<span>live</span></a>',
         },
         { type: 'docSidebar', sidebarId: 'guide', position: 'left', label: 'Guide' },
+        { to: '/tour/', position: 'left', label: 'Tour' },
         { to: '/managed-relay/', position: 'left', label: 'Relay' },
         { to: '/contributing/', position: 'left', label: 'Contribute' },
         { href: repo, position: 'right', label: 'GitHub' },
@@ -53,6 +54,7 @@ export default {
           title: 'Use it',
           items: [
             { label: 'Get started', to: '/' },
+            { label: 'Visual tour', to: '/tour/' },
             { label: 'Run a relay', to: '/managed-relay/' },
           ],
         },
