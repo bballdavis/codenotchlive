@@ -38,6 +38,8 @@ Phone Link is in Codenotch for Mac today. Codenotch's Windows and Linux app does
 4. Tap **Start Live Activity**. Tap the compact ring to open the large summary
    in the app, or touch and hold it to open the expanded Island.
 
+The [visual tour](tour.md) shows each of these screens, and every setting.
+
 Not ready to pair? **Try demo rings** shows the whole interface with sample
 readings.
 
