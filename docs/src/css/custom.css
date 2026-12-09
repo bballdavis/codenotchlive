@@ -104,3 +104,41 @@
 .markdown img {
   border-radius: 14px;
 }
+
+/* Visual tour: phone screenshots side by side, wrapping on narrow screens. */
+.cnl-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 230px));
+  gap: 1rem;
+  align-items: start;
+  margin-bottom: var(--ifm-leading);
+}
+.cnl-shots p {
+  margin: 0;
+}
+.cnl-shots img {
+  display: block;
+  width: 100%;
+  border-radius: 22px;
+}
+.cnl-shots-wide {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.cnl-shots-wide img {
+  border-radius: 14px;
+}
+
+/* Island and Lock Screen crops, stacked. */
+.cnl-strips {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 560px;
+  margin-bottom: var(--ifm-leading);
+}
+.cnl-strips p {
+  margin: 0;
+}
+.cnl-strips img {
+  display: block;
+  width: 100%;
+}
