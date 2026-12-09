@@ -550,6 +550,26 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(island.cellOffset(for: 0), 0, accuracy: 0.001)
         XCTAssertEqual(island.depth, 62 + NotchLayout.bodyDepth(for: .top), accuracy: 0.001)
 
+        // A weekly line makes the notch no deeper. As much shows above the
+        // outermost ring as under the last figures, whichever edge the notch
+        // hangs from and whatever is under the rings.
+        for edge in [UsageNotchEdge.top, .bottom] {
+            for (weekly, outer) in [(false, false), (true, false), (true, true)] {
+                let notch = UsageNotchLayout(count: 3, selected: 0, screenWidth: 466, edge: edge,
+                                             bezelInset: 0, cutoutWidth: 0, weeklyLine: weekly, outerRing: outer)
+                let bled = NotchLayout.bezelBleed
+                let outset = outer ? UsageNotchReading.outerRingOutset : 0
+                XCTAssertEqual(notch.bodyDepth, NotchLayout.bodyDepth(for: .top), accuracy: 0.001)
+                let figures = NotchLayout.ringDiameter + notch.labelGap
+                    + ReadingStack.font(UsageNotchReading.headlineSize).ascender
+                    + (weekly ? UsageNotchReading.weeklyDepth : 0)
+                let above = notch.cellsTop - outset - (edge == .top ? bled : 0)
+                let below = notch.bodyDepth - (edge == .top ? 0 : bled) - notch.cellsTop - figures
+                XCTAssertEqual(above, below, accuracy: 0.001, "\(edge) \(weekly) \(outer)")
+                XCTAssertGreaterThan(above, 8, "\(edge) \(weekly) \(outer)")
+            }
+        }
+
         // More providers than fit: never wider than the screen, the selection
         // stays in view, and a hidden one points at the overflow cell.
         let crowded = UsageNotchLayout(count: 12, selected: 11, screenWidth: 320, edge: .bottom,
@@ -602,6 +622,13 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(both.weeklyReading(settings), "44%")
         XCTAssertNil(provider("c", fraction: 0.2).weeklyReading(settings))
         XCTAssertNil(only.weeklyReading(settings), "the headline isn't repeated under itself")
+
+        // A real Mac always sends its own headline text; the demo rings don't.
+        var fromMac = both
+        fromMac.headlineReading = "6%"
+        XCTAssertEqual(fromMac.weeklyReading(settings), "44%")
+        fromMac.headlineReading = "12 tok/s"
+        XCTAssertNil(fromMac.weeklyReading(settings), "nothing goes under a headline that isn't a percentage")
 
         let rings = sample([both, only], settings: settings).activityContent().rings
         XCTAssertEqual(rings.map { $0.liveReading(settings).weekly }, ["44%", nil])
