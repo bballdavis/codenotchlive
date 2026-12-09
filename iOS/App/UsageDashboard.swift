@@ -75,7 +75,10 @@ struct UsageDashboard: View {
                                       clearance: atTop ? UsageDashboardLayout.statusBarClearance(
                                           topInset: insets.top, screenWidth: size.width) : 0,
                                       weeklyLine: snapshot.settings.showsReading
-                                          && providers.contains { $0.weeklyReading(snapshot.settings) != nil })
+                                          && providers.contains { $0.weeklyReading(snapshot.settings) != nil },
+                                      readingLine: snapshot.settings.showsReading,
+                                      outerRing: WeeklyRing(rawValue: snapshot.settings.weeklyRing) == .outside
+                                          && providers.contains { $0.weekly?.fraction != nil })
         let strip = UsageDashboardLayout.cardStrip(screenWidth: size.width, docksBeside: beside,
                                                    leadingInset: insets.leading, trailingInset: insets.trailing)
         let columns = UsageDashboardLayout.columns(stripWidth: strip.width, count: providers.count)

@@ -211,16 +211,22 @@ struct UsageNotchLayout: Equatable {
     let bezelInset: CGFloat
     /// From the shape's leading edge to the first cell.
     let cellsLead: CGFloat
-    /// The body's depth: the Mac's, and a weekly line under the readings when
-    /// any ring has one.
+    /// The body's depth: the Mac's. A weekly line fits inside it, each ring
+    /// drawn closer to its percentage, rather than making the notch deeper.
     let bodyDepth: CGFloat
-    /// A cell's height inside it.
+    /// A cell's height inside it, from its ring to the body's end.
     let cellExtent: CGFloat
+    /// From a ring to its percentage.
+    let labelGap: CGFloat
+    /// From the body's top to the rings', set so that as much shows above the
+    /// outermost ring as under the last figures.
+    let cellsTop: CGFloat
 
     /// `clearance` is kept free at either end of the screen, for a status
     /// bar's items when the notch rises into the bar.
     init(count: Int, selected: Int, screenWidth: CGFloat, edge: UsageNotchEdge,
-         bezelInset: CGFloat, cutoutWidth: CGFloat, clearance: CGFloat = 0, weeklyLine: Bool = false) {
+         bezelInset: CGFloat, cutoutWidth: CGFloat, clearance: CGFloat = 0, weeklyLine: Bool = false,
+         readingLine: Bool = true, outerRing: Bool = false) {
         let notchEdge = edge.notchEdge
         let cell = NotchLayout.cellAlong(for: notchEdge)
         let spacing = NotchLayout.cellSpacing
@@ -241,10 +247,19 @@ struct UsageNotchLayout: Equatable {
         self.length = length
         self.bezelInset = bezelInset
         self.screenWidth = screenWidth
-        let weekly = weeklyLine ? UsageNotchReading.weeklyDepth : 0
-        bodyDepth = NotchLayout.bodyDepth(for: notchEdge) + weekly
-        cellExtent = NotchLayout.cellExtent + weekly
+        bodyDepth = NotchLayout.bodyDepth(for: notchEdge)
         depth = bezelInset + bodyDepth
+        let labelGap = weeklyLine ? UsageNotchReading.stackedLabelGap : NotchLayout.ringLabelGap
+        self.labelGap = labelGap
+        // The ring, and the figures under it down to their baseline. The
+        // body's end against the bezel is cut off by `bezelBleed`.
+        let outset = outerRing ? UsageNotchReading.outerRingOutset : 0
+        let figures = NotchLayout.ringDiameter
+            + (readingLine ? labelGap + ReadingStack.font(UsageNotchReading.headlineSize).ascender : 0)
+            + (weeklyLine ? UsageNotchReading.weeklyDepth : 0)
+        let spare = bodyDepth - NotchLayout.bezelBleed - outset - figures
+        cellsTop = (notchEdge == .top ? NotchLayout.bezelBleed : 0) + spare / 2 + outset
+        cellExtent = bodyDepth - cellsTop
         cellsLead = NotchLayout.curlRadius + NotchLayout.padStart(for: notchEdge) + max(0, length - natural) / 2
     }
 
@@ -282,10 +297,10 @@ struct UsageNotch: View {
         // notch grows out of the bezel and the island, which are black.
         return NotchSurface(shape: shape, style: .solid, glassSize: CGSize(width: layout.length, height: body))
             .frame(width: layout.length, height: body)
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .topLeading) {
                 cells
                     .padding(.leading, layout.cellsLead)
-                    .frame(height: body)
+                    .padding(.top, layout.cellsTop)
             }
             .clipShape(shape)
             .offset(y: notchEdge.outward.y * NotchLayout.bezelBleed)
@@ -314,7 +329,8 @@ struct UsageNotch: View {
                 } label: {
                     DashboardRingCell(provider: provider, settings: settings,
                                       sessions: sessions.filter { $0.providerID == provider.id },
-                                      glows: isSelected && detailsVisible, extent: layout.cellExtent)
+                                      glows: isSelected && detailsVisible, extent: layout.cellExtent,
+                                      labelGap: layout.labelGap)
                         .frame(width: cellWidth)
                         .contentShape(Rectangle())
                 }
@@ -347,9 +363,10 @@ private struct DashboardRingCell: View {
     let sessions: [UsageSnapshot.Session]
     let glows: Bool
 
-    /// The cell's height: the ring and its reading, and the weekly line when
-    /// any ring in the notch has one, so the rings stay in a row.
+    /// The cell's height, the same for every ring so they stay in a row.
     let extent: CGFloat
+    /// Closer when any ring in the notch has a weekly line under it.
+    let labelGap: CGFloat
 
     private var weeklyReading: String? { provider.weeklyReading(settings) }
 
@@ -377,7 +394,7 @@ private struct DashboardRingCell: View {
     }
 
     var body: some View {
-        VStack(spacing: NotchLayout.ringLabelGap) {
+        VStack(spacing: labelGap) {
             ProviderRing(
                 usedFraction: provider.headline?.fraction,
                 glyph: ProviderGlyph(rawValue: provider.glyph ?? ""),
@@ -423,17 +440,26 @@ enum UsageNotchReading {
     static let weeklySize = Typography.fontSize(capPixels: 19)
     /// The percentage's figures to the weekly one's.
     static let gap = Design.px(9)
-    /// How much deeper the weekly line makes the notch: its capitals and the
-    /// gap above them, leaving as much under its figures as was under the
-    /// percentage's.
+    /// From a ring to its percentage when the weekly one goes under that,
+    /// in place of `NotchLayout.ringLabelGap`.
+    static let stackedLabelGap = Design.px(15)
+    /// How far a weekly ring drawn outside reaches past the ring itself.
+    static var outerRingOutset: CGFloat {
+        NotchLayout.weeklyOutsideRadius + NotchLayout.weeklyRingStroke / 2 - NotchLayout.ringDiameter / 2
+    }
+    /// What the weekly line adds under the percentage: its capitals and the
+    /// gap above them.
     static var weeklyDepth: CGFloat { gap + ReadingStack.font(weeklySize).capHeight }
 }
 
 extension UsageSnapshot.Provider {
     /// The weekly percentage under the headline, whenever there's a weekly
     /// window apart from the headline and the headline is a percentage too.
+    /// The Mac sends its own headline text with every reading, so it's what
+    /// that text says that counts, not whether there is one.
     func weeklyReading(_ settings: PhoneLinkRingSettings) -> String? {
-        guard headlineReading == nil, headline?.prefersUsedText != true, headline?.fraction != nil,
+        guard headlineReading?.hasSuffix("%") != false,
+              headline?.prefersUsedText != true, headline?.fraction != nil,
               let weekly, weekly.id != headline?.id
         else { return nil }
         return weekly.percent(remaining: settings.showsRemaining)
