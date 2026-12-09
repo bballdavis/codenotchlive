@@ -51,14 +51,18 @@ enum UsageDashboardLayout {
     /// The strip the cards may use, from the screen's leading edge.
     ///
     /// With the dock at the bottom it is the whole width less a gutter each
-    /// side, measured against the glass rather than the safe area: the cards
-    /// are centred under the notch, which is centred on the glass. With the
-    /// dock beside them it runs from the left gutter to a gap short of the
-    /// dock: the furthest the cards may go before they'd meet it.
+    /// side, or less that side's safe-area inset where it is wider: the closed
+    /// Duo keeps its camera and status bar in a column down the right edge,
+    /// and a card under it can't be read. The card still hangs from its ring,
+    /// sliding off the middle only as far as the inset makes it. With the dock
+    /// beside them it runs from the left gutter to a gap short of the dock:
+    /// the furthest the cards may go before they'd meet it.
     static func cardStrip(screenWidth: CGFloat, docksBeside: Bool,
                           leadingInset: CGFloat = 0, trailingInset: CGFloat = 0) -> (minX: CGFloat, width: CGFloat) {
-        guard docksBeside else { return (gutter, max(0, screenWidth - 2 * gutter)) }
         let minX = max(gutter, leadingInset)
+        guard docksBeside else {
+            return (minX, max(0, screenWidth - minX - max(gutter, trailingInset)))
+        }
         let dock = dockSlotWidth(trailingInset: trailingInset) / 2 + dockColumnWidth / 2 + cardGap
         return (minX, max(0, screenWidth - minX - dock))
     }
