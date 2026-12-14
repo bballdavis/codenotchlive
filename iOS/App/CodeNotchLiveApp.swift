@@ -700,13 +700,13 @@ extension UsageSnapshot {
                                       resetsAt: began.addingTimeInterval(220_000).ISO8601Format())
                              ], headlineId: "five", block: nil, account: nil, glyph: "openai",
                              fiveHourId: "five", weeklyId: "week",
+                             resetCredits: .init(availableCount: 2, nextExpiry: began.addingTimeInterval(864_000).ISO8601Format(), checkedAt: nil),
                              tokenHistory: .init(lifetime: 2_410_000_000, peak: 104_000_000,
                                                  longestTurnSeconds: 1_320, currentStreakDays: 4,
                                                  longestStreakDays: 11, today: 8_000_000,
                                                  days: days([21, 10, 4, 0, 6, 18, 35, 0, 4, 0,
                                                              0, 104, 8, 0, 11, 12, 8, 13, 10, 0,
-                                                             20, 29, 38, 59, 30, 16, 11, 30, 25, 8])),
-                             resetCredits: .init(availableCount: 2, nextExpiry: began.addingTimeInterval(864_000), checkedAt: nil))
+                                                             20, 29, 38, 59, 30, 16, 11, 30, 25, 8])))
         let cursor = Provider(id: "cursor", displayName: "Cursor", fidelity: "official", status: .init(kind: "ok"),
                               windows: [.init(id: "plan", label: "Plan usage",
                                               usedFraction: climbing(from: 0.33, perMinute: 0.01))],
@@ -714,7 +714,7 @@ extension UsageSnapshot {
         let session = Session(id: "demo-session", name: "App Store Connect review", detail: "Desktop · Plinx",
                               state: waiting ? "waiting" : "busy", waitingFor: nil,
                               since: now.addingTimeInterval(waiting ? 40 - cycle : -240 - cycle).ISO8601Format(),
-                              providerID: claude.id)
+                              providerId: claude.id)
         return Self(server: .init(name: "Demo computer", version: "1", generatedAt: now.ISO8601Format(), demo: true),
                     providers: [claude, codex, cursor], sessions: [session],
                     ringSettings: PhoneLinkRingSettings(weeklyRing: "outside", weeklyRingDashed: true,
