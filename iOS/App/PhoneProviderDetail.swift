@@ -15,7 +15,7 @@ struct PhoneProviderDetails: View {
 
     var body: some View {
         let card = PhoneProviderDetail(provider: provider, settings: settings,
-                                       sessions: sessions.filter { $0.providerID == provider.id },
+                                       sessions: sessions.filter { $0.providerId == provider.id },
                                        compactHeight: false,
                                        app: ProviderApp.installed(providerID: provider.id,
                                                                   canOpen: UIApplication.shared.canOpenURL))
@@ -71,8 +71,8 @@ private struct PhoneProviderDetail {
                     quotaSection
                 case .credits:
                     if let credits = provider.resetCredits {
-                        UsageResetCreditsSection(availableCount: credits.availableCount, nextExpiry: credits.nextExpiry,
-                                                 checkedAt: credits.checkedAt, now: .now)
+                        UsageResetCreditsSection(availableCount: credits.availableCount, nextExpiry: credits.nextExpiryDate,
+                                                 checkedAt: credits.checkedAtDate, now: .now)
                     }
                 case .tokenSummary:
                     if let history = provider.tokenHistory {
