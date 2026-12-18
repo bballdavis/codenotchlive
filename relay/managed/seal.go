@@ -14,12 +14,12 @@ import (
 	"time"
 )
 
-// usageSnapshot is a Mac snapshot that passed the relay's checks, reduced to
-// the top-level fields phones read.
+// usageSnapshot preserves the Mac's JSON for phone requests. The fields below
+// are also used to construct a bounded Live Activity push.
 type usageSnapshot struct {
+	Full         map[string]json.RawMessage
 	Server       json.RawMessage
 	Providers    []map[string]json.RawMessage
-	Sessions     []map[string]json.RawMessage
 	RingSettings json.RawMessage
 }
 
@@ -29,25 +29,22 @@ func parseSnapshot(data []byte) (usageSnapshot, error) {
 	var top map[string]json.RawMessage
 	var s usageSnapshot
 	if json.Unmarshal(data, &top) != nil || len(top["server"]) == 0 ||
-		json.Unmarshal(top["providers"], &s.Providers) != nil || s.Providers == nil ||
-		(top["sessions"] != nil && json.Unmarshal(top["sessions"], &s.Sessions) != nil) {
+		json.Unmarshal(top["providers"], &s.Providers) != nil || s.Providers == nil {
 		return usageSnapshot{}, errInvalidSnapshot
 	}
-	if s.Sessions == nil {
-		s.Sessions = []map[string]json.RawMessage{}
-	}
 	s.Server, s.RingSettings = top["server"], top["ringSettings"]
+	// Older senders may omit sessions. Keep the established empty-array default.
+	if top["sessions"] == nil || bytes.Equal(top["sessions"], []byte("null")) {
+		top["sessions"] = json.RawMessage("[]")
+	}
+	s.Full = top
 	return s, nil
 }
 
-// phoneJSON is what a phone gets on the Mac's network: quotas, token history,
-// project costs and live sessions. Only known top-level fields pass.
-func (s usageSnapshot) phoneJSON() map[string]any {
-	clean := map[string]any{"server": s.Server, "providers": s.Providers, "sessions": s.Sessions}
-	if s.RingSettings != nil {
-		clean["ringSettings"] = s.RingSettings
-	}
-	return clean
+// phoneJSON forwards the authenticated snapshot, including fields introduced
+// by newer Mac versions. Pushes use a separate size-bounded projection.
+func (s usageSnapshot) phoneJSON() map[string]json.RawMessage {
+	return s.Full
 }
 
 // The fields the Live Activity reads. RingActivity.ContentState is built on
