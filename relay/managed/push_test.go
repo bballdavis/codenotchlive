@@ -862,3 +862,24 @@ func TestDashboardPushSettings(t *testing.T) {
 		t.Fatal("saving put back a key removed meanwhile")
 	}
 }
+
+// New provider and top-level fields reach the dashboard unchanged, while
+// the sealed push remains constrained to the Live Activity's data.
+func TestSnapshotForwardsFutureFields(t *testing.T) {
+	data := []byte(`{"server":{"name":"Mac"},"providers":[{"id":"new-provider","future":{"value":42},"windows":[]}],"futureTopLevel":{"items":[1,2,3]}}`)
+	snapshot, err := parseSnapshot(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forwarded := snapshot.phoneJSON()
+	if string(forwarded["futureTopLevel"]) != `{"items":[1,2,3]}` || string(forwarded["providers"]) != `[{"id":"new-provider","future":{"value":42},"windows":[]}]` {
+		t.Fatalf("future fields lost: %v", forwarded)
+	}
+	if string(forwarded["sessions"]) != "[]" {
+		t.Fatal("missing sessions did not default to an empty array")
+	}
+	slim := slimProvider(snapshot.Providers[0])
+	if _, ok := slim["future"]; ok {
+		t.Fatal("unneeded provider data entered the Live Activity projection")
+	}
+}

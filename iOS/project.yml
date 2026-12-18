@@ -26,8 +26,6 @@ targets:
         excludes: ["Simulator.entitlements", "Device.entitlements"]
       - Shared
       - ../codenotch/Sources/PhoneLink/PhoneLinkCrypto.swift
-      - &ringSettings ../codenotch/Sources/PhoneLink/PhoneLinkRingSettings.swift
-      - &snapshot ../codenotch/Sources/PhoneLink/PhoneLinkSnapshot.swift
       - &percent ../codenotch/Sources/Model/Percent.swift
       - &palette ../codenotch/Sources/DesignSystem/Palette.swift
       - &design ../codenotch/Sources/DesignSystem/Design.swift
@@ -78,8 +76,6 @@ targets:
       - path: Widget
         excludes: ["Simulator.entitlements", "Device.entitlements"]
       - Shared
-      - *ringSettings
-      - *snapshot
       - *percent
       - *palette
       - *design

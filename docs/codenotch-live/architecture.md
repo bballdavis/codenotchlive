@@ -29,12 +29,20 @@ activity card shows as many rings as fit with a count for the rest.
 
 ## Codenotch code
 
-The iOS targets compile Codenotch’s Phone Link crypto, wire types, quota
+The iOS targets compile Codenotch’s Phone Link crypto, quota
 colors, ring arc, percentage formatting, and provider glyphs from the
 [`codenotch` submodule](codenotch.md). Changes to provider adapters, sign-in,
 and polling reach the computer through Codenotch itself. The iPhone consumes those readings
 without adding a provider SDK, account login, or separate computer daemon.
 The computer remains the authority for Phone Link pairing and provider readings.
+The app and widget own a compatible v3 JSON decoder, accepting unknown fields,
+both legacy and ISO-8601 reset-credit dates, both session ownership keys, and
+missing or incompatible optional presentation fields. New providers can use
+the existing window model and fall back to their display name when their glyph
+is unfamiliar. The relay forwards the full authenticated snapshot to the app.
+Live Activity pushes retain a separate compact projection for the APNs size
+limit. Future producer changes should preserve existing v3 fields and their
+types, with incompatible protocol changes explicitly versioned.
 The [managed relay](managed-relay.md) adds its own phone enrollment, computer
 selection and private dashboard. It connects to the computer using the same
 Phone Link protocol and gives the iPhone a single HTTPS endpoint.

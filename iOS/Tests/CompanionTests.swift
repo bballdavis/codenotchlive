@@ -11,6 +11,31 @@ final class CompanionTests: XCTestCase {
         super.tearDown()
     }
 
+    func testPhoneLinkReadsOldAndNewResetDatesAndSessionKeys() throws {
+        for (date, ownerKey) in [("0", "providerID"), ("\"2001-01-01T00:00:00Z\"", "providerId")] {
+            let json = """
+            {"server":{"name":"Mac","version":"1.29.0","generatedAt":"2026-12-17T00:00:00Z","demo":false},
+             "providers":[{"id":"new-provider","displayName":"New Provider","fidelity":"future",
+             "status":{"kind":"ok"},"windows":[{"id":"limit","label":"Limit","usedFraction":0.42,"detail":{"future":true}}],
+             "headlineId":"limit","glyph":"unknown-glyph","customIcon":"invalid base64!",
+             "resetCredits":{"availableCount":2,"nextExpiry":\(date)},"futureField":{"x":1}}],
+             "sessions":[{"id":"s","name":"Session","detail":"","state":"running","\(ownerKey)":"new-provider"}],
+             "ringSettings":{"showsRemaining":true,"weeklyRing":"futureStyle"},"futureTopLevel":true}
+            """
+            let reading = try JSONDecoder().decode(UsageSnapshot.self, from: Data(json.utf8))
+            let provider = try XCTUnwrap(reading.providers.first)
+            XCTAssertEqual(provider.resetCredits?.nextExpiry, Date(timeIntervalSinceReferenceDate: 0))
+            XCTAssertEqual(reading.sessions.first?.providerID, provider.id)
+            XCTAssertEqual(reading.activityContent().compact?.window?.fraction, 0.42)
+            XCTAssertTrue(reading.settings.showsRemaining)
+            XCTAssertTrue(reading.settings.showsReading)
+            XCTAssertNil(provider.customIcon)
+            let cached = try JSONDecoder().decode(UsageSnapshot.self, from: JSONEncoder().encode(reading))
+            XCTAssertEqual(cached.providers.first?.resetCredits?.nextExpiry, provider.resetCredits?.nextExpiry)
+            XCTAssertEqual(cached.sessions.first?.providerID, provider.id)
+        }
+    }
+
     // MARK: Opening a provider's app
 
     func testAProviderCardOffersItsAppOnlyWhenInstalled() {
