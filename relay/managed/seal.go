@@ -56,7 +56,10 @@ func (s usageSnapshot) phoneJSON() map[string]any {
 // snapshot gives the same Live Activity as the full one.
 var (
 	slimProviderKeys = []string{"id", "displayName", "fidelity", "headlineId", "block", "glyph",
-		"fiveHourId", "weeklyId", "compactWeeklyId", "weeklyExhausted"}
+		"fiveHourId", "weeklyId", "compactWeeklyId", "weeklyExhausted",
+		// The Mac's own headline text, for a provider with no percentage
+		// (DeepSeek's balance): without it the chip would read "—".
+		"headlineReading"}
 	// paceMarker is where the window's pace tick sits on its ring, sent only
 	// while the Mac shows pace.
 	slimWindowKeys = []string{"id", "label", "usedFraction", "resetsAt", "bandOverride", "paceMarker"}
