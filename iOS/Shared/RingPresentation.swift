@@ -110,7 +110,7 @@ extension RingReading {
     func liveReading(_ settings: PhoneLinkRingSettings) -> (headline: String, weekly: String?, isDimmed: Bool) {
         let weeklyText = window?.fraction != nil && weekly != window
             ? weekly?.percent(remaining: settings.showsRemaining) : nil
-        let headline = window?.percent(remaining: settings.showsRemaining) ?? "—"
+        let headline = window?.percent(remaining: settings.showsRemaining) ?? reading ?? "—"
         let dimmed = settings.showsRemaining && fullness >= 1
         return (headline, weeklyText, dimmed)
     }

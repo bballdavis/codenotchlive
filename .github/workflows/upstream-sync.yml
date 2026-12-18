@@ -1,0 +1,243 @@
+name: Upstream sync
+
+# Keeps the `codenotch` submodule on the newest Mac app, without anyone
+# watching for it. Every day it looks at two places: the fork's branch, and
+# vinzdg/codenotch, whose new commits it tries to merge into the fork. Nothing
+# new, nothing happens. Something new is tried against the relay and the
+# iPhone app (`Scripts/synthetic-check.sh`, plus their own tests); if all of it
+# passes the pin moves on `dev` through a pull request that merges itself, and
+# if not an issue says what broke, once per new version. A release into `main`
+# stays a person's call.
+#
+# Needs the repository secret SYNC_TOKEN: a personal access token that can
+# write contents, pull requests and issues in this repository and in
+# bballdavis/codenotch. Pull requests opened with the built-in token don't
+# start CI, and it cannot push to the fork.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run again even if an issue already covers this version
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/vinzdg/codenotch.git
+  GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.look.outputs.changed }}
+      key: ${{ steps.look.outputs.key }}
+      merge: ${{ steps.look.outputs.merge }}
+      fork_url: ${{ steps.look.outputs.fork_url }}
+      branch: ${{ steps.look.outputs.branch }}
+    steps:
+      - name: Need the token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add the repository secret SYNC_TOKEN (see the top of this workflow)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          token: ${{ secrets.SYNC_TOKEN }}
+      - id: look
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          fork_url=$(git config -f .gitmodules submodule.codenotch.url)
+          branch=$(git config -f .gitmodules submodule.codenotch.branch)
+          pinned=$(git ls-tree HEAD codenotch | awk '{print $3}')
+          fork_tip=$(git ls-remote "$fork_url" "refs/heads/$branch" | cut -f1)
+          [ -n "$fork_tip" ] || { echo "::error::No $branch on $fork_url"; exit 1; }
+
+          # Is everything upstream already in the fork's branch?
+          git init -q /tmp/probe
+          cd /tmp/probe
+          git fetch -q --filter=blob:none "$fork_url" "$branch"
+          fork_tip=$(git rev-parse FETCH_HEAD)
+          git fetch -q --filter=blob:none "$UPSTREAM" main
+          upstream_tip=$(git rev-parse FETCH_HEAD)
+          merge=false
+          git merge-base --is-ancestor "$upstream_tip" "$fork_tip" || merge=true
+          cd "$GITHUB_WORKSPACE"
+
+          # One key per version of the Mac app on offer: the fork's tip, and
+          # upstream's when it has to be merged in.
+          key=${fork_tip:0:7}
+          [ "$merge" = true ] && key=$key+${upstream_tip:0:7}
+          changed=false
+          if [ "$fork_tip" != "$pinned" ] || [ "$merge" = true ]; then changed=true; fi
+
+          if [ "$changed" = true ] && [ "$FORCE" != true ]; then
+            # Already being dealt with: a pull request in flight, or an issue
+            # for this very version that a person hasn't closed yet.
+            open_prs=$(gh pr list --head auto/codenotch-sync --state open --json number --jq length)
+            seen=$(gh issue list --label upstream-sync --state open --search "\"$key\" in:title" --json number --jq length)
+            if [ "$open_prs" != 0 ] || [ "$seen" != 0 ]; then
+              echo "Version $key already has a pull request or an open issue."
+              changed=false
+            fi
+          fi
+          echo "pinned=$pinned fork=$fork_tip upstream=$upstream_tip merge=$merge key=$key changed=$changed"
+          {
+            echo "changed=$changed"; echo "key=$key"; echo "merge=$merge"
+            echo "fork_url=$fork_url"; echo "branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: look
+    if: needs.look.outputs.changed == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      problem: ${{ steps.fail.outputs.problem }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          submodules: true
+          token: ${{ secrets.SYNC_TOKEN }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: relay/managed/go.mod
+          cache-dependency-path: relay/managed/go.sum
+      - run: brew install xcodegen
+
+      - name: Take the fork's newest Mac app, and upstream's if it has news
+        id: update
+        env:
+          BRANCH: ${{ needs.look.outputs.branch }}
+          MERGE: ${{ needs.look.outputs.merge }}
+        run: |
+          git config --global user.name "codenotch-sync"
+          git config --global user.email "codenotch-sync@users.noreply.github.com"
+          cd codenotch
+          git fetch origin "$BRANCH"
+          git checkout -B "$BRANCH" FETCH_HEAD
+          if [ "$MERGE" = true ]; then
+            git fetch "$UPSTREAM" main
+            if ! git merge --no-edit FETCH_HEAD; then
+              {
+                echo "problem=merge"
+                echo "Upstream's changes conflict with the fork. Sync by hand, following UPSTREAM-SYNC.md. Conflicts:"
+                git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/'
+              } > "$RUNNER_TEMP/problem.md"
+              echo "problem=merge" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Test the relay
+        run: |
+          go vet ./...
+          go test ./...
+        working-directory: relay/managed
+
+      - name: Test the iPhone app
+        run: |
+          xcodegen generate --spec iOS/project.yml
+          device=$(xcrun simctl list --json devices available | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          for runtime in reversed(sorted(runtimes)):
+              if "iOS" not in runtime:
+                  continue
+              for device in runtimes[runtime]:
+                  if device["isAvailable"] and "iPhone" in device["name"]:
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No iPhone simulator is available")')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild -project iOS/CodeNotchLive.xcodeproj -scheme CodeNotchLive \
+            -destination "id=$device" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            -parallel-testing-enabled NO test
+
+      - name: Synthetic check, from the Mac's snapshot to the phone
+        run: Scripts/synthetic-check.sh
+
+      - name: Say what failed
+        id: fail
+        if: failure() && steps.update.outputs.problem != 'merge'
+        run: |
+          {
+            echo "The new Mac app builds, but the relay or the iPhone app fails with it. The step that failed is in the run log."
+          } > "$RUNNER_TEMP/problem.md"
+          echo "problem=test" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the explanation
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: problem
+          path: ${{ runner.temp }}/problem.md
+          if-no-files-found: ignore
+
+      # Only now, with everything green, does the fork move.
+      - name: Publish the merge to the fork
+        if: needs.look.outputs.merge == 'true'
+        working-directory: codenotch
+        env:
+          BRANCH: ${{ needs.look.outputs.branch }}
+        run: git push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Move the pin through a pull request
+        env:
+          KEY: ${{ needs.look.outputs.key }}
+          SHA: ${{ steps.update.outputs.sha }}
+        run: |
+          git checkout -B auto/codenotch-sync
+          git add codenotch
+          git commit -m "Codenotch ${SHA:0:7}: follow the Mac app ($KEY)"
+          git push --force origin auto/codenotch-sync
+          gh pr create --base dev --head auto/codenotch-sync \
+            --title "Follow the Mac app at ${SHA:0:7}" \
+            --body "Opened by the daily upstream sync. The relay, the iPhone app and the synthetic Mac-to-phone check all passed with this version of the Mac app ($KEY). Merges itself once CI is green."
+          # A moment for the pull request's checks to appear, then wait on them.
+          sleep 30
+          gh pr checks auto/codenotch-sync --watch --fail-fast || { echo "checks failed"; exit 1; }
+          gh pr merge auto/codenotch-sync --merge --delete-branch
+
+  report:
+    needs: [look, verify]
+    if: always() && needs.look.outputs.changed == 'true' && needs.verify.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: problem
+          path: problem
+      - name: Open an issue
+        env:
+          KEY: ${{ needs.look.outputs.key }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh label create upstream-sync --repo "$REPO" --color d93f0b \
+            --description "The daily Mac app sync failed" 2>/dev/null || true
+          detail=$(cat problem/problem.md 2>/dev/null || echo "See the run log.")
+          printf '%s\n\nRun: %s\n\nThe sync tries again only when the Mac app changes again, or when this issue is closed and the workflow is run by hand.\n' \
+            "$detail" "$RUN" > body.md
+          gh issue create --repo "$REPO" --label upstream-sync \
+            --title "Upstream sync failed for Codenotch $KEY" --body-file body.md

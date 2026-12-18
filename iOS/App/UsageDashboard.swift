@@ -109,6 +109,16 @@ struct UsageDashboard: View {
                 ScrollView {
                     if detailsVisible {
                         cards(snapshot, shown: shown, selected: selected, row: row, direction: direction)
+                            .contentShape(Rectangle())
+                            // A sideways swipe moves to the neighbouring card,
+                            // reaching the ones past either end.
+                            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+                                let across = drag.translation.width
+                                guard abs(across) > 50, abs(across) > abs(drag.translation.height) * 1.5 else { return }
+                                let target = selected + (across < 0 ? 1 : -1)
+                                guard providers.indices.contains(target) else { return }
+                                withAnimation(NotchMotion.reading) { model.selectedID = providers[target].id }
+                            })
                             .padding(.top, atTop ? UsageDashboardLayout.tailGap : 16)
                             .padding(.bottom, atTop ? 16 : UsageDashboardLayout.tailGap)
                             .id("usage-card")

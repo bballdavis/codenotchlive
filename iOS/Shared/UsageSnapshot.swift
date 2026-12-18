@@ -9,6 +9,33 @@ extension PhoneLinkSnapshot.ServerInfo {
     }
 }
 
+// The companion's own conformances, kept here rather than in the Mac's
+// PhoneLinkSnapshot.swift so upstream edits to that file merge cleanly.
+// See UPSTREAM-SYNC.md.
+extension PhoneLinkSnapshot.Provider: Identifiable {}
+extension PhoneLinkSnapshot.Window: Identifiable {}
+extension PhoneLinkSnapshot.Session: Identifiable {}
+extension PhoneLinkSnapshot.TokenHistory.Day: Identifiable {
+    var id: String { date }
+}
+
+// Short forms for the demo readings and tests: the Mac's snapshot types make
+// every field explicit, and these spare the call sites spelling out the nils.
+extension PhoneLinkSnapshot.Status {
+    init(kind: String) { self.init(kind: kind, since: nil, why: nil) }
+}
+
+extension PhoneLinkSnapshot.Window {
+    init(id: String, label: String, usedFraction: Double?, resetsAt: String? = nil) {
+        self.init(id: id, label: label, usedFraction: usedFraction, remaining: nil, used: nil, resetsAt: resetsAt)
+    }
+}
+
+extension PhoneLinkSnapshot.ResetCredits {
+    var nextExpiryDate: Date? { nextExpiry.flatMap { try? Date.ISO8601FormatStyle().parse($0) } }
+    var checkedAtDate: Date? { checkedAt.flatMap { try? Date.ISO8601FormatStyle().parse($0) } }
+}
+
 extension PhoneLinkSnapshot.Window {
     var resetDate: Date? { resetsAt.flatMap { try? Date.ISO8601FormatStyle().parse($0) } }
 
@@ -57,7 +84,10 @@ extension PhoneLinkSnapshot.Provider {
     func ring(window: PhoneLinkSnapshot.Window?, weekly: PhoneLinkSnapshot.Window? = nil) -> RingReading {
         RingReading(id: id, name: displayName, glyph: glyph ?? "", window: window?.ringLimit,
                     weekly: weekly?.ringLimit, stale: isStale, blocked: block != nil,
-                    weeklyExhausted: weeklyExhausted ?? false)
+                    weeklyExhausted: weeklyExhausted ?? false,
+                    // A provider with no ring fraction (DeepSeek's balance) has
+                    // only the Mac's own text to show.
+                    reading: window != nil && window?.id == headline?.id ? headlineReading : nil)
     }
 }
 
@@ -105,7 +135,7 @@ extension PhoneLinkSnapshot {
 extension RingReading {
     fileprivate var compactCopy: Self {
         .init(id: id, name: String(name.prefix(48)), glyph: glyph, window: window, weekly: weekly,
-              stale: stale, blocked: blocked, weeklyExhausted: weeklyExhausted)
+              stale: stale, blocked: blocked, weeklyExhausted: weeklyExhausted, reading: reading)
     }
 }
 
@@ -132,6 +162,9 @@ struct RingReading: Codable, Hashable, Identifiable {
     let stale: Bool
     let blocked: Bool
     let weeklyExhausted: Bool
+    /// The Mac's own headline text, for a reading that has no percentage.
+    /// Optional so an older Live Activity still decodes.
+    var reading: String? = nil
 }
 
 /// What the Live Activity shows either side of its notch. A phone setting.

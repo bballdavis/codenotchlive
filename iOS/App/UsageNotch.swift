@@ -328,7 +328,7 @@ struct UsageNotch: View {
                     select(provider.id)
                 } label: {
                     DashboardRingCell(provider: provider, settings: settings,
-                                      sessions: sessions.filter { $0.providerID == provider.id },
+                                      sessions: sessions.filter { $0.providerId == provider.id },
                                       glows: isSelected && detailsVisible, extent: layout.cellExtent,
                                       labelGap: layout.labelGap)
                         .frame(width: cellWidth)
