@@ -330,7 +330,9 @@ final class UsageModel {
 
     private func show(_ result: UsageSnapshot) async {
         snapshot = result
-        if selectedID == nil { selectedID = result.activityContent().compact?.id ?? result.providers.first?.id }
+        // Open on the first provider, as the Mac lists them, not whichever
+        // ring happens to be fullest (that one drives the Live Activity).
+        if selectedID == nil { selectedID = result.providers.first?.id }
         for activity in Activity<RingActivity>.activities {
             let state = result.activityContent(previousID: activity.content.state.compact?.id,
                                                islandTrailing: .stored, pinnedID: IslandProvider.stored,
