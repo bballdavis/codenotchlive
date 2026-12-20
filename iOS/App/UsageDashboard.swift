@@ -19,6 +19,16 @@ struct UsageDashboard: View {
     @State private var detailsVisible = true
     /// The first provider whose card is up when several fit side by side.
     @State private var cardStart = 0
+    /// How far a sideways swipe has pulled the card track, while it's held.
+    /// Lets go back to nothing on its own if the scroll view takes the touch.
+    @GestureState(resetTransaction: Transaction(animation: UsageDashboard.cardSlide))
+    private var cardDrag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The cards gliding to a new selection: a little quicker and springier
+    /// than `NotchMotion.glide`, as the track can be flicked.
+    static let cardSlide = Animation.spring(response: 0.46, dampingFraction: 0.8)
+    private var slide: Animation { reduceMotion ? NotchMotion.crossfade : Self.cardSlide }
 
     var body: some View {
         // The insets are read where the safe area still applies: a reader
@@ -88,6 +98,15 @@ struct UsageDashboard: View {
         let row = UsageDashboardLayout.cardRow(strip: strip, screenWidth: size.width, columns: shown.count,
                                                selectedColumn: selected - shown.lowerBound,
                                                ringOffset: layout.cellOffset(for: selected), direction: direction)
+        // A lone card hangs from its ring by its tail. Each card on the track
+        // wears the tail it will rest with, aimed at its own ring, so the one
+        // gliding in arrives already pointing home.
+        let tails: [CGFloat?] = providers.indices.map { index in
+            guard shown.count == 1 else { return nil }
+            return UsageDashboardLayout.cardRow(strip: strip, screenWidth: size.width, columns: 1, selectedColumn: 0,
+                                                ringOffset: layout.cellOffset(for: index),
+                                                direction: direction).tailOffset
+        }
         let notch = UsageNotch(layout: layout, providers: providers, settings: snapshot.settings,
                                selectedIndex: selected, detailsVisible: detailsVisible,
                                sessions: snapshot.sessions) { id in
@@ -108,17 +127,13 @@ struct UsageDashboard: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     if detailsVisible {
-                        cards(snapshot, shown: shown, selected: selected, row: row, direction: direction)
+                        cards(snapshot, shown: shown, selected: selected, row: row, tails: tails,
+                              direction: direction)
                             .contentShape(Rectangle())
-                            // A sideways swipe moves to the neighbouring card,
-                            // reaching the ones past either end.
-                            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-                                let across = drag.translation.width
-                                guard abs(across) > 50, abs(across) > abs(drag.translation.height) * 1.5 else { return }
-                                let target = selected + (across < 0 ? 1 : -1)
-                                guard providers.indices.contains(target) else { return }
-                                withAnimation(NotchMotion.reading) { model.selectedID = providers[target].id }
-                            })
+                            // A sideways swipe drags the track under the
+                            // finger and lets go onto the neighbouring card.
+                            .simultaneousGesture(cardSwipe(providers: providers, selected: selected,
+                                                           shown: shown, step: row.cardWidth + UsageDashboardLayout.cardGap))
                             .padding(.top, atTop ? UsageDashboardLayout.tailGap : 16)
                             .padding(.bottom, atTop ? 16 : UsageDashboardLayout.tailGap)
                             .id("usage-card")
@@ -156,42 +171,82 @@ struct UsageDashboard: View {
     /// The cards that are up: one under the notch on a phone, hanging from
     /// the selected ring by its tail; side by side on a wide screen, centred
     /// on the glass. A tap on a card selects it.
-    @ViewBuilder
+    ///
+    /// Every card rides one track, the window's cards under the notch and the
+    /// rest waiting in line past either end — on a phone, just off the glass.
+    /// Selecting a card that isn't up, by its ring or by a swipe, slides the
+    /// track along; the cards leaving swing away on their inner edge, shrink
+    /// and fade, and the ones arriving swing in the same way.
     private func cards(_ snapshot: UsageSnapshot, shown: Range<Int>, selected: Int, row: UsageCardRow,
-                       direction: NotchEdge.TooltipDirection) -> some View {
+                       tails: [CGFloat?], direction: NotchEdge.TooltipDirection) -> some View {
         let providers = snapshot.providers
-        if shown.count > 1 {
-            // Every card rides one track, the window's cards under the notch
-            // and the rest faded out past either end. Selecting a ring whose
-            // card isn't up slides the track along, so the card at the far
-            // end goes off the side as the new one comes on.
-            CardTrack(window: shown, cardWidth: row.cardWidth, gap: UsageDashboardLayout.cardGap,
-                      leading: row.minX, alignsBottom: direction == .up) {
-                ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
-                    let isUp = shown.contains(index)
-                    selectable(card(provider, snapshot: snapshot, width: row.cardWidth, direction: direction,
-                                    tailOffset: nil),
-                               provider: provider, isSelected: index == selected)
-                        .opacity(isUp ? 1 : 0)
-                        .allowsHitTesting(isUp)
-                        .accessibilityHidden(!isUp)
-                }
+        let step = row.cardWidth + UsageDashboardLayout.cardGap
+        // How far through a step the finger has pulled the track.
+        let pulled = step > 0 ? cardDrag / step : 0
+        return CardTrack(window: shown, cardWidth: row.cardWidth, gap: UsageDashboardLayout.cardGap,
+                         leading: row.minX, offset: cardDrag, alignsBottom: direction == .up) {
+            ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                let isUp = shown.contains(index)
+                let place = CGFloat(index - shown.lowerBound) + pulled
+                selectable(card(provider, snapshot: snapshot, width: row.cardWidth, direction: direction,
+                                tailOffset: tails[index]),
+                           provider: provider, isSelected: index == selected)
+                    .modifier(CardDepth(away: place < 0 ? -place : max(0, place - CGFloat(shown.count - 1)),
+                                        side: place < 0 ? .leading : .trailing,
+                                        receded: shown.count > 1 && index != selected,
+                                        reduceMotion: reduceMotion))
+                    .zIndex(index == selected ? 1 : 0)
+                    .allowsHitTesting(isUp)
+                    .accessibilityHidden(!isUp)
             }
-            .animation(NotchMotion.reading, value: shown)
-        } else {
-            HStack(alignment: direction == .up ? .bottom : .top, spacing: UsageDashboardLayout.cardGap) {
-                ForEach(shown, id: \.self) { index in
-                    let provider = providers[index]
-                    selectable(card(provider, snapshot: snapshot, width: row.cardWidth, direction: direction,
-                                    tailOffset: index == selected ? row.tailOffset : nil),
-                               provider: provider, isSelected: index == selected)
-                        .id(provider.id)
-                }
-            }
-            .padding(.leading, row.minX)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(NotchMotion.reading, value: row)
         }
+        .animation(slide, value: shown)
+        .animation(slide, value: selected)
+        .animation(slide, value: row)
+        .sensoryFeedback(.selection, trigger: selected)
+    }
+
+    /// The sideways swipe across the cards. The track follows the finger,
+    /// stiffening past the last card or where there's no card to bring on,
+    /// and a flick or a pull past a third of a card lets go onto the next.
+    private func cardSwipe(providers: [UsageSnapshot.Provider], selected: Int, shown: Range<Int>,
+                           step: CGFloat) -> some Gesture {
+        func sideways(_ drag: DragGesture.Value) -> Bool {
+            abs(drag.translation.width) > abs(drag.translation.height) * 1.2
+        }
+        func target(_ across: CGFloat) -> Int? {
+            let target = selected + (across < 0 ? 1 : -1)
+            return providers.indices.contains(target) ? target : nil
+        }
+        return DragGesture(minimumDistance: 12)
+            .updating($cardDrag) { drag, pull, _ in
+                guard sideways(drag) || pull != 0 else { return }
+                let across = drag.translation.width
+                // Side by side, a neighbour already up only takes the glow:
+                // the track barely gives, as it has nowhere to go.
+                let moves = target(across).map {
+                    UsageDashboardLayout.cardWindow(count: providers.count, columns: shown.count, selected: $0,
+                                                    previousStart: shown.lowerBound) != shown
+                } ?? false
+                pull = moves ? Self.rubberBand(across, free: step, limit: step * 0.2)
+                    : Self.rubberBand(across, free: 0, limit: step * 0.12)
+            }
+            .onEnded { drag in
+                guard sideways(drag) else { return }
+                let flung = drag.predictedEndTranslation.width
+                let across = abs(flung) > abs(drag.translation.width) ? flung : drag.translation.width
+                guard abs(across) > step / 3, let next = target(across) else { return }
+                withAnimation(slide) { model.selectedID = providers[next].id }
+            }
+    }
+
+    /// Follows the finger freely for `free` points either way, then gives
+    /// less and less, never more than `limit` further.
+    private static func rubberBand(_ offset: CGFloat, free: CGFloat, limit: CGFloat) -> CGFloat {
+        let past = abs(offset) - free
+        guard past > 0, limit > 0 else { return offset }
+        let give = limit * (1 - 1 / (past / limit * 0.55 + 1))
+        return (free + give) * (offset < 0 ? -1 : 1)
     }
 
     private func selectable(_ card: some View, provider: UsageSnapshot.Provider, isSelected: Bool) -> some View {
@@ -728,6 +783,8 @@ private struct CardTrack: Layout {
     var cardWidth: CGFloat
     var gap: CGFloat
     var leading: CGFloat
+    /// How far a swipe has pulled the whole track along.
+    var offset: CGFloat = 0
     /// Under a notch at the bottom, the cards stand on the track's floor.
     var alignsBottom: Bool
 
@@ -743,9 +800,41 @@ private struct CardTrack: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for index in subviews.indices {
             let height = subviews[index].sizeThatFits(card).height
-            let x = bounds.minX + leading + CGFloat(index - window.lowerBound) * (cardWidth + gap)
+            let x = bounds.minX + leading + offset + CGFloat(index - window.lowerBound) * (cardWidth + gap)
             subviews[index].place(at: CGPoint(x: x, y: alignsBottom ? bounds.maxY - height : bounds.minY),
                                   anchor: .topLeading, proposal: card)
+        }
+    }
+}
+
+/// A card's depth on the track, by how many card-widths it is `away` from the
+/// cards that are up. Leaving, it swings away on the edge nearest them like
+/// a door closing, shrinks toward that edge, softens and fades, gone a whole
+/// card out. Side by side, the cards that aren't selected sit a
+/// touch back and dimmer, so the selected one stands forward under its ring.
+private struct CardDepth: ViewModifier {
+    var away: CGFloat
+    var side: HorizontalEdge
+    var receded: Bool
+    var reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        let near = min(away, 1)
+        let hinge: UnitPoint = side == .leading ? .trailing : .leading
+        // Gone by the time it's a whole card out: on a phone the next card
+        // waits just past the edge, and none of it may show at rest.
+        // Held mostly solid until it's well on its way, so halfway through a
+        // swipe neither card has gone to mist.
+        let fade = max(0, 1 - pow(near, 1.8))
+        if reduceMotion {
+            content.opacity(fade * (receded ? 0.85 : 1))
+        } else {
+            content
+                .scaleEffect((1 - 0.14 * near) * (receded ? 0.97 : 1), anchor: hinge)
+                .rotation3DEffect(.degrees(Double(near) * 34 * (side == .leading ? -1 : 1)),
+                                  axis: (x: 0, y: 1, z: 0), anchor: hinge, perspective: 0.5)
+                .blur(radius: 4 * near * near)
+                .opacity(fade * (receded ? 0.85 : 1))
         }
     }
 }
