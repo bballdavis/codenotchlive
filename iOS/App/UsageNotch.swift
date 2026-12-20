@@ -120,6 +120,16 @@ enum UsageDashboardLayout {
         return UsageCardRow(minX: lead, cardWidth: width, span: span, tailOffset: ring - (lead + centre))
     }
 
+    /// A lone card's tail on the scrolling track, where every card stands at
+    /// the same `lead`: slid along the card to land on its ring, or as far as
+    /// it can go without leaving the card's straight edge.
+    static func trackTailOffset(lead: CGFloat, cardWidth: CGFloat, screenWidth: CGFloat, ringOffset: CGFloat,
+                                direction: NotchEdge.TooltipDirection) -> CGFloat {
+        let reach = max(0, cardWidth / 2 - NotchLayout.cardCorner - tailSize(for: direction).width / 2)
+        let offset = screenWidth / 2 + ringOffset - (lead + cardWidth / 2)
+        return min(max(offset, -reach), reach)
+    }
+
     /// Which providers' cards are up. The selected one always is; the rest
     /// hold still while it's among them, and when it isn't the row moves on
     /// only as far as it must, so the card at the far end slides off.
